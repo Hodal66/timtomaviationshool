@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
+import { openTestMode } from "@/lib/open-test";
 
 export async function middleware(req: NextRequest) {
+  if (openTestMode()) return NextResponse.next(); // sign-in is off in open test mode (never on Production)
   const t = req.cookies.get("tas_session")?.value;
   try {
     if (!t) throw new Error();

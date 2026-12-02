@@ -4,6 +4,7 @@ import { limited, exhausted, clientIp } from "@/lib/ratelimit";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { createSession } from "@/lib/session";
+import { openTestMode } from "@/lib/open-test";
 
 async function login(fd: FormData) {
   "use server";
@@ -20,6 +21,7 @@ async function login(fd: FormData) {
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { e } = await searchParams;
+  if (openTestMode()) redirect("/dashboard"); // open test mode: no sign-in, straight to the dashboard
   return (<div className="center"><form action={login} className="box">
     <h1>TAS-One</h1><p style={{ margin: 0, color: "var(--muted)" }}>Timtom Aviation School staff sign-in</p>
     <label htmlFor="email">Email</label><input id="email" name="email" type="email" required autoComplete="username" />
