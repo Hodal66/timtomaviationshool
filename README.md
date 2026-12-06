@@ -25,10 +25,15 @@ Every published course is open for registration all year. There are no seats, de
 Every status change, document request, invoice, payment, placement change and rejection creates a message for the applicant (`src/lib/notify.ts`). Email goes out automatically from `timtomaviationschool@gmail.com` once `SMTP_PASS` is set; new applications and enquiries also alert that inbox. WhatsApp messages wait in **Messages** (`/messages`) with a one-click "Open WhatsApp" link, so staff send them from the school's number (+250 788 519 634). Failures never block admissions work and are visible in the message log.
 
 ## Environment variables
-Provided by the Neon integration: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`.
-Set in Vercel: `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (creates the first admin on the next deploy).
-Email: `SMTP_PASS` (a Gmail app password for the sender account). Optional: `SMTP_USER`, `EMAIL_FROM_ADDRESS`, `STAFF_ALERT_EMAIL`, `NEXT_PUBLIC_CONTACT_EMAIL`.
-Optional: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_WHATSAPP_NUMBER`, `NEXT_PUBLIC_FACEBOOK_URL`, `NEXT_PUBLIC_INSTAGRAM_URL`, `NEXT_PUBLIC_LINKEDIN_URL`, `NEXT_PUBLIC_X_URL`, `NEXT_PUBLIC_YOUTUBE_URL`. Social links appear in the footer only when set.
+See `.env.example` for every setting, with what it does. Names only; values live in Vercel (Sensitive) and a password manager.
+Provided by the Neon integration: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`. Set in Vercel: `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `NEXT_PUBLIC_SITE_URL`, `SMTP_PASS`, `STAFF_ALERT_EMAIL`, `CRON_SECRET`.
 
-The build runs `prisma migrate deploy` and `prisma db seed` before `next build`.
+## Environments and builds
+`npm run build` runs `scripts/build.mjs`. What it does depends on where it runs:
+- **Production** (`VERCEL_ENV=production`): migrates the database, loads reference data (branches, catalogue, intakes, first administrator), then builds. It refuses to run if `SEED_DEMO=1`.
+- **Preview and local**: leaves the database untouched unless `RUN_MIGRATIONS=1` (use that only on a staging environment with its own database).
+- **Demo data** (sample applicants, lecturers, timetable) loads only when `SEED_DEMO=1`. The automated tests set it themselves.
+- `OPEN_TEST_MODE=1` skips sign-in on a staging or preview deployment (a red banner shows it). It is ignored on Production.
+- To remove demo records that reached a database: `npx tsx scripts/cleanup-demo-data.ts` (report only) and add `--apply` to delete. It refuses if anyone has worked on a demo record.
+
 Data residency: Vercel and Neon are outside Rwanda. Use sample data until production hosting is decided (SRS section 6).

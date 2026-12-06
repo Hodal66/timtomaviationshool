@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { slugify } from "../src/lib/catalogue";
 const db = new PrismaClient();
 
+/** Demo data (sample applicants, lecturers, rooms, timetable) loads only when SEED_DEMO=1. Never on Production. */
+const DEMO = process.env.SEED_DEMO === "1";
+
 async function main() {
   const branches = await Promise.all([
     ["KGL", "Kigali", "Rwanda"], ["NYA", "Bugesera–Nyamata", "Rwanda"], ["GOM", "Goma", "DR Congo"],
@@ -44,8 +47,8 @@ async function main() {
   const intake = await db.intake.upsert({ where: { label: "July 2027" }, update: {},
     create: { label: "July 2027", startsOn: new Date("2027-07-05"), endsOn: new Date("2027-12-31") } });
 
-  // Demo data only on an empty database.
-  if ((await db.applicant.count()) === 0) {
+  // Demo data only on an empty database, and only when asked for.
+  if (DEMO && (await db.applicant.count()) === 0) {
     const sample: [string, number, number, string][] = [
       ["Aline Uwase", 0, 0, "ENROLLED"], ["Diane Mukamana", 2, 0, "ADMITTED"], ["Eric Habimana", 1, 2, "SUBMITTED"],
       ["Patrick Nshuti", 2, 1, "DOCUMENTS_VERIFIED"], ["Grace Iradukunda", 4, 0, "REGISTRATION_PAID"], ["Moise Kabera", 1, 2, "ENROLLED"],
@@ -66,30 +69,15 @@ async function main() {
     ] });
   }
 
-  // Timetable demo data (idempotent).
-  const kgl = branches[0];
-  const unusable = await bcrypt.hash(Math.random().toString(36) + Date.now(), 4);
-  const lect = [];
-  for (const [email, name] of [["kamali@lecturers.tas.invalid", "Mr. Kamali"], ["mukeshimana@lecturers.tas.invalid", "Ms. Mukeshimana"]])
-    lect.push(await db.user.upsert({ where: { email }, update: {}, create: { email, name, role: "LECTURER", passwordHash: unusable, branchId: kgl.id } }));
-  const rooms = [];
-  for (const name of ["Room 2", "Room 3", "Lab 1"])
-    rooms.push(await db.room.upsert({ where: { branchId_name: { branchId: kgl.id, name } }, update: {}, create: { name, branchId: kgl.id, capacity: 30 } }));
-  const grp = await db.classGroup.upsert({ where: { name: "IATA Ground Ops · Kigali · Jul 2027 · Weekday" }, update: {},
-    create: { name: "IATA Ground Ops · Kigali · Jul 2027 · Weekday", programmeId: progs[0].id, branchId: kgl.id, intakeId: intake.id, session: "WEEKDAY" } });
-  await db.applicant.updateMany({ where: { programmeId: progs[0].id, branchId: kgl.id, status: "ENROLLED", classGroupId: null }, data: { classGroupId: grp.id } });
-  if ((await db.timetableSlot.count({ where: { groupId: grp.id } })) === 0) {
-    await db.timetableSlot.createMany({ data: [
-      { groupId: grp.id, roomId: rooms[0].id, lecturerId: lect[0].id, dayOfWeek: 1, startMin: 480, endMin: 600, subject: "Airport Ground Operations" },
-      { groupId: grp.id, roomId: rooms[2].id, lecturerId: lect[1].id, dayOfWeek: 3, startMin: 480, endMin: 600, subject: "Passenger Handling" },
-      { groupId: grp.id, roomId: rooms[0].id, lecturerId: lect[0].id, dayOfWeek: 4, startMin: 840, endMin: 960, subject: "Cargo Basics" },
-    ] });
-  }
+  // Timetable demo data (idempotent), only when asked for.
+  if (DEMO) {
+    const kgl = branches[0];    const unusable = await bcrypt.hash(Math.random().toString(36) + Date.now(), 4);    const lect = [];    for (const [email, name] of [["kamali@lecturers.tas.invalid", "Mr. Kamali"], ["mukeshimana@lecturers.tas.invalid", "Ms. Mukeshimana"]])      lect.push(await db.user.upsert({ where: { email }, update: {}, create: { email, name, role: "LECTURER", passwordHash: unusable, branchId: kgl.id } }));    const rooms = [];    for (const name of ["Room 2", "Room 3", "Lab 1"])      rooms.push(await db.room.upsert({ where: { branchId_name: { branchId: kgl.id, name } }, update: {}, create: { name, branchId: kgl.id, capacity: 30 } }));    const grp = await db.classGroup.upsert({ where: { name: "IATA Ground Ops · Kigali · Jul 2027 · Weekday" }, update: {},      create: { name: "IATA Ground Ops · Kigali · Jul 2027 · Weekday", programmeId: progs[0].id, branchId: kgl.id, intakeId: intake.id, session: "WEEKDAY" } });    await db.applicant.updateMany({ where: { programmeId: progs[0].id, branchId: kgl.id, status: "ENROLLED", classGroupId: null }, data: { classGroupId: grp.id } });    if ((await db.timetableSlot.count({ where: { groupId: grp.id } })) === 0) {      await db.timetableSlot.createMany({ data: [        { groupId: grp.id, roomId: rooms[0].id, lecturerId: lect[0].id, dayOfWeek: 1, startMin: 480, endMin: 600, subject: "Airport Ground Operations" },        { groupId: grp.id, roomId: rooms[2].id, lecturerId: lect[1].id, dayOfWeek: 3, startMin: 480, endMin: 600, subject: "Passenger Handling" },        { groupId: grp.id, roomId: rooms[0].id, lecturerId: lect[0].id, dayOfWeek: 4, startMin: 840, endMin: 960, subject: "Cargo Basics" },      ] });    }  }
 
   const email = process.env.ADMIN_EMAIL?.toLowerCase(), pw = process.env.ADMIN_PASSWORD;
   if (email && pw) {
     const passwordHash = await bcrypt.hash(pw, 12);
     await db.user.upsert({ where: { email }, update: {}, create: { email, name: "Administrator", role: "ADMIN", passwordHash } });
   } else console.log("ADMIN_EMAIL / ADMIN_PASSWORD not set: no admin user created.");
+  if (!DEMO) console.log("Reference data only (SEED_DEMO is not set): no demo records were added.");
 }
 main().finally(() => db.$disconnect());

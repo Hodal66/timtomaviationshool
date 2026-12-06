@@ -1,9 +1,12 @@
 /** One place for school-wide facts. Contact details come from the School's existing public website; socials and WhatsApp are configured, never invented. */
 const env = (k: string) => (process.env[k] ?? "").trim() || null;
+export const DEFAULT_SITE_URL = "https://timtomaviationshool.vercel.app";
+/** The public address used in emails, QR codes and letters. A value that is not a web address (for example an email typed by mistake) must never break a build, so it falls back to the default. */
+export function parseSiteUrl(v: string | null | undefined): string { try { const u = new URL((v ?? "").trim()); return u.protocol === "https:" || u.protocol === "http:" ? u.origin : DEFAULT_SITE_URL; } catch { return DEFAULT_SITE_URL; } }
 
 export const SITE = {
   name: "Timtom Aviation School",
-  url: env("NEXT_PUBLIC_SITE_URL") ?? "https://timtomaviationshool.vercel.app",
+  url: parseSiteUrl(env("NEXT_PUBLIC_SITE_URL")),
   phone: "+250788519634",
   phoneDisplay: "(+250) 788 519 634",
   email: env("NEXT_PUBLIC_CONTACT_EMAIL") ?? "info@timtomaviation.com",

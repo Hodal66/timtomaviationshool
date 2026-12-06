@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { smtpOptions } from "./smtp";
 import { db } from "./db";
 import { SITE } from "./site";
 
@@ -7,15 +8,7 @@ const FROM_ADDR = process.env.EMAIL_FROM_ADDRESS?.trim() || "timtomaviationschoo
 const STAFF_INBOX = process.env.STAFF_ALERT_EMAIL?.trim() || FROM_ADDR;
 export const emailConfigured = () => !!process.env.SMTP_PASS;
 
-function transport() {
-  const port = Number(process.env.SMTP_PORT ?? 465);
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST ?? "smtp.gmail.com", port, secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
-    ...(process.env.SMTP_HOST ? { ignoreTLS: process.env.SMTP_SECURE !== "true" && port !== 465 } : {}),
-    auth: { user: process.env.SMTP_USER?.trim() || FROM_ADDR, pass: process.env.SMTP_PASS },
-    connectionTimeout: 8000, socketTimeout: 12000,
-  });
-}
+function transport() { return nodemailer.createTransport(smtpOptions(process.env, FROM_ADDR)); }
 
 /** Rwandan numbers: 0788..., +250788... and 250788... all become 250788... for wa.me links. */
 export function waNumber(phone: string | null | undefined) {

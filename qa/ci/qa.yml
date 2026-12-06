@@ -1,7 +1,7 @@
 # Proposed CI workflow. NOT EXECUTED (no CI runner available in the QA environment). Copy to .github/workflows/qa.yml
 # (pushing workflow files needs a token with the "workflow" scope).
 name: qa
-on: { pull_request: {}, push: { branches: [main] } }
+on: { pull_request: {}, push: { branches: [main, staging] } }
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,6 +12,7 @@ jobs:
         ports: ["5544:5432"]
         options: --health-cmd "pg_isready" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      SEED_DEMO: "1"            # the tests expect the demo records
       DATABASE_URL: postgresql://postgres@localhost:5544/tas_qa
       DATABASE_URL_UNPOOLED: postgresql://postgres@localhost:5544/tas_qa
     steps:

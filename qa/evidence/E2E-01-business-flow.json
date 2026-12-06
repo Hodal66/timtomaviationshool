@@ -1,27 +1,27 @@
 {
-  "executedAt": "2026-12-02T07:03:56.637Z",
+  "executedAt": "2026-12-06T16:58:15.084Z",
   "steps": [
     {
       "step": 1,
       "what": "Administrator creates a test course",
       "expected": "Draft record exists",
       "actual": {
-        "programmeId": "cmx5s5327009g7da9epviibgr",
+        "programmeId": "cmxc34s37009h7dfj3qo8gw8i",
         "status": "DRAFT"
       },
       "ok": true,
-      "at": "2026-12-02T07:03:44.793Z"
+      "at": "2026-12-06T16:58:03.394Z"
     },
     {
       "step": 2,
       "what": "Course saved in the central database",
       "expected": "name, fee stored",
       "actual": {
-        "name": "QA E2E Programme 1796195023548",
+        "name": "QA E2E Programme 1796576282084",
         "feeRwf": 250000
       },
       "ok": true,
-      "at": "2026-12-02T07:03:44.798Z"
+      "at": "2026-12-06T16:58:03.395Z"
     },
     {
       "step": 3,
@@ -29,7 +29,7 @@
       "expected": "Status APPROVED",
       "actual": "APPROVED",
       "ok": true,
-      "at": "2026-12-02T07:03:47.429Z"
+      "at": "2026-12-06T16:58:06.108Z"
     },
     {
       "step": 4,
@@ -37,7 +37,7 @@
       "expected": "Status PUBLISHED",
       "actual": "PUBLISHED",
       "ok": true,
-      "at": "2026-12-02T07:03:48.395Z"
+      "at": "2026-12-06T16:58:07.083Z"
     },
     {
       "step": 5,
@@ -45,26 +45,26 @@
       "expected": "1 card",
       "actual": 1,
       "ok": true,
-      "at": "2026-12-02T07:03:49.448Z"
+      "at": "2026-12-06T16:58:08.073Z"
     },
     {
       "step": 6,
       "what": "Course page shows correct information",
       "expected": "title and fee",
       "actual": {
-        "h1": "QA E2E Programme 1796195023548",
-        "url": "http://localhost:3100/courses/qa-e2e-programme-1796195023548"
+        "h1": "QA E2E Programme 1796576282084",
+        "url": "http://localhost:3100/courses/qa-e2e-programme-1796576282084"
       },
       "ok": true,
-      "at": "2026-12-02T07:03:49.633Z"
+      "at": "2026-12-06T16:58:08.325Z"
     },
     {
       "step": 7,
       "what": "Apply Now selects the correct programme",
-      "expected": "qa-e2e-programme-1796195023548",
-      "actual": "qa-e2e-programme-1796195023548",
+      "expected": "qa-e2e-programme-1796576282084",
+      "actual": "qa-e2e-programme-1796576282084",
       "ok": true,
-      "at": "2026-12-02T07:03:49.791Z"
+      "at": "2026-12-06T16:58:08.489Z"
     },
     {
       "step": 8,
@@ -75,14 +75,14 @@
         "status": 200,
         "response": {
           "ok": true,
-          "reference": "TAS-2612-BFHJA"
+          "reference": "TAS-2612-UC8ER"
         },
-        "applicationId": "cmx5s5a1m00a07da9omt1cui4"
+        "applicationId": "cmxc34ywi00a17dfjgqg9xo1e"
       },
       "ok": true,
-      "at": "2026-12-02T07:03:53.766Z",
-      "programmeId": "cmx5s5327009g7da9epviibgr",
-      "applicationId": "cmx5s5a1m00a07da9omt1cui4"
+      "at": "2026-12-06T16:58:12.173Z",
+      "programmeId": "cmxc34s37009h7dfj3qo8gw8i",
+      "applicationId": "cmxc34ywi00a17dfjgqg9xo1e"
     },
     {
       "step": 9,
@@ -90,7 +90,7 @@
       "expected": "card visible",
       "actual": 1,
       "ok": true,
-      "at": "2026-12-02T07:03:53.868Z"
+      "at": "2026-12-06T16:58:12.274Z"
     },
     {
       "step": 10,
@@ -98,7 +98,7 @@
       "expected": "3 VERIFIED",
       "actual": 3,
       "ok": true,
-      "at": "2026-12-02T07:03:55.656Z"
+      "at": "2026-12-06T16:58:14.093Z"
     },
     {
       "step": 11,
@@ -106,15 +106,15 @@
       "expected": "DOCUMENTS_VERIFIED",
       "actual": "DOCUMENTS_VERIFIED",
       "ok": true,
-      "at": "2026-12-02T07:03:56.465Z"
+      "at": "2026-12-06T16:58:14.910Z"
     },
     {
       "step": 12,
       "what": "Applicant sees the updated status",
       "expected": "Documents verified",
-      "actual": "QA E2E Programme 1796195023548\n\nStart January 2027 · Goma · Weekday · Ref TAS-2612-BFHJA\n\nNext: Your documents are verif",
+      "actual": "QA E2E Programme 1796576282084\n\nStart January 2027 · Goma · Weekday · Ref TAS-2612-UC8ER\n\nNext: Your documents are verif",
       "ok": true,
-      "at": "2026-12-02T07:03:56.548Z"
+      "at": "2026-12-06T16:58:14.985Z"
     },
     {
       "step": 13,
@@ -125,7 +125,7 @@
         "utmCampaign": "e2e-01"
       },
       "ok": true,
-      "at": "2026-12-02T07:03:56.549Z"
+      "at": "2026-12-06T16:58:14.986Z"
     },
     {
       "step": 14,
@@ -133,7 +133,7 @@
       "expected": "qa-source listed",
       "actual": "visible",
       "ok": true,
-      "at": "2026-12-02T07:03:56.636Z"
+      "at": "2026-12-06T16:58:15.084Z"
     }
   ]
 }
