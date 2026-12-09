@@ -6,14 +6,15 @@ import { can } from "@/lib/perm";
 import { label, money } from "@/lib/format";
 import { ensureIntake, SESSIONS, upcomingIntakes } from "@/lib/intakes";
 import { COPY, notifyApplicant, waLink } from "@/lib/notify";
+import { bw, viaApplicant, viaHolder, branchScope, mayUseApplicant } from "@/lib/scope";
 export const dynamic = "force-dynamic";
 
-async function guard() { const s = await getSession(); if (!s || !can.admissions(s.role)) throw new Error("Not allowed"); return s; }
+async function guard(fd?: FormData) { const s = await getSession(); if (!s || !can.admissions(s.role)) throw new Error("Not allowed"); if (fd && !(await mayUseApplicant(s, String(fd.get("id") ?? "")))) throw new Error("Not allowed"); return s; }
 const back = (id: string) => { revalidatePath(`/admissions/${id}`); revalidatePath("/admissions"); redirect(`/admissions/${id}`); };
 
 async function setDoc(status: string, fd: FormData) {
   "use server";
-  const s = await guard(); const id = String(fd.get("id")), docId = String(fd.get("docId"));
+  const s = await guard(fd); const id = String(fd.get("id")), docId = String(fd.get("docId"));
   if (!["RECEIVED", "VERIFIED", "MISSING", "PENDING"].includes(status)) return;
   const d = await db.documentItem.update({ where: { id: docId }, data: { status: status as never, note: String(fd.get("note") ?? "").trim() || null } });
   await db.applicationEvent.create({ data: { applicantId: id, type: "DOC", actorName: s.name, message: `${d.kind}: ${label(status)}${status === "MISSING" ? " (applicant must provide it)" : ""}` } });
@@ -22,14 +23,14 @@ async function setDoc(status: string, fd: FormData) {
 }
 async function addNote(fd: FormData) {
   "use server";
-  const s = await guard(); const id = String(fd.get("id")), m = String(fd.get("note") ?? "").trim().slice(0, 1000);
+  const s = await guard(fd); const id = String(fd.get("id")), m = String(fd.get("note") ?? "").trim().slice(0, 1000);
   if (m) await db.applicationEvent.create({ data: { applicantId: id, type: "NOTE", actorName: s.name, message: m } });
   back(id);
 }
 /** ADM-06: the officer confirms each entry requirement of the programme; admission is blocked until all are confirmed. */
 async function setRequirements(fd: FormData) {
   "use server";
-  const s = await guard(); const id = String(fd.get("id"));
+  const s = await guard(fd); const id = String(fd.get("id"));
   const a = await db.applicant.findUnique({ where: { id }, include: { programme: { select: { entryRequirements: true } } } }); if (!a) return;
   const met = a.programme.entryRequirements.filter((r, i) => fd.get("req" + i) === "on");
   await db.applicant.update({ where: { id }, data: { requirementsMet: met } });
@@ -38,14 +39,14 @@ async function setRequirements(fd: FormData) {
 }
 async function assign(fd: FormData) {
   "use server";
-  const s = await guard(); const id = String(fd.get("id")), uid = String(fd.get("uid")) || null;
+  const s = await guard(fd); const id = String(fd.get("id")), uid = String(fd.get("uid")) || null;
   await db.applicant.update({ where: { id }, data: { assignedToId: uid } });
   await db.applicationEvent.create({ data: { applicantId: id, type: "SYSTEM", actorName: s.name, message: uid ? "Assigned to an officer." : "Unassigned." } });
   back(id);
 }
 async function place(fd: FormData) {
   "use server";
-  const s = await guard(); const id = String(fd.get("id"));
+  const s = await guard(fd); const id = String(fd.get("id"));
   const branchId = String(fd.get("branchId")), session = String(fd.get("session")), key = String(fd.get("start"));
   const a = await db.applicant.findUnique({ where: { id } }); const branch = await db.branch.findUnique({ where: { id: branchId } });
   if (!a || !branch || (session !== "WEEKDAY" && session !== "WEEKEND")) return;
@@ -58,7 +59,7 @@ async function place(fd: FormData) {
 }
 async function raiseInvoice(fd: FormData) {
   "use server";
-  const s = await guard(); const id = String(fd.get("id"));
+  const s = await guard(fd); const id = String(fd.get("id"));
   const amount = parseInt(String(fd.get("amount") ?? "").replace(/\D/g, ""), 10), description = String(fd.get("description") ?? "").trim().slice(0, 120);
   const a = await db.applicant.findUnique({ where: { id }, include: { _count: { select: { invoices: true } } } });
   if (!a || !amount || !description) return;
@@ -71,7 +72,7 @@ async function raiseInvoice(fd: FormData) {
 
 async function decide(fd: FormData) {
   "use server";
-  const s = await guard(); const id = String(fd.get("id")), op = String(fd.get("op"));
+  const s = await guard(fd); const id = String(fd.get("id")), op = String(fd.get("op"));
   const a = await db.applicant.findUnique({ where: { id } });
   if (!a) return;
   if (op === "reject") {
@@ -85,9 +86,9 @@ async function decide(fd: FormData) {
 
 export default async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  { const me = await getSession(); if (!me || !can.viewApplicants(me.role)) redirect("/dashboard"); }
+  const me = await getSession(); if (!me || !can.viewApplicants(me.role)) redirect("/dashboard"); const bs = await branchScope(me);
   const a = await db.applicant.findUnique({ where: { id }, include: { programme: true, intake: true, branch: true, documents: true, invoices: true, events: { orderBy: { createdAt: "desc" } }, assignedTo: true, uploads: { select: { id: true, kind: true, filename: true, size: true, mime: true } }, notifications: { orderBy: { createdAt: "desc" }, take: 20 } } });
-  if (!a) notFound();
+  if (!a || (bs && a.branchId !== bs)) notFound();
   const [branches, intakes] = await Promise.all([db.branch.findMany({ orderBy: { code: "asc" } }), db.intake.findMany({ orderBy: { startsOn: "asc" } })]);
   const officers = await db.user.findMany({ where: { role: { in: ["ADMISSIONS", "ADMIN"] } }, orderBy: { name: "asc" } });
   return (<><div className="top"><h1>{a.fullName}</h1><p>{a.reference} · {a.programme.name} · {a.intake.label} · {a.branch.name} · {a.session === "WEEKDAY" ? "Weekday" : "Weekend"} · <span className="pill">{label(a.status)}</span></p></div>

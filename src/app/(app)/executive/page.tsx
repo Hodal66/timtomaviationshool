@@ -4,6 +4,7 @@ import { can } from "@/lib/perm";
 import { redirect } from "next/navigation";
 import { label } from "@/lib/format";
 import { ENQUIRY } from "@/lib/leads";
+import { bw, viaApplicant, viaHolder, branchScope, mayUseApplicant } from "@/lib/scope";
 export const dynamic = "force-dynamic";
 
 const day = (s?: string, end = false) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T${end ? "23:59:59" : "00:00:00"}Z`) : undefined);
@@ -12,6 +13,7 @@ const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1)}%` : "-
 export default async function Executive({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   const me = await getSession();
   if (!me || !can.reports(me.role)) redirect("/dashboard");
+  const b = await branchScope(me);
   const sp = await searchParams;
   const from = day(sp.from) ?? new Date(Date.now() - 30 * 864e5), to = day(sp.to, true) ?? new Date();
   const range = { gte: from, lte: to };
@@ -20,15 +22,15 @@ export default async function Executive({ searchParams }: { searchParams: Promis
     db.pageEvent.count({ where: { type: "PAGE_VIEW", programmeId: { not: null }, createdAt: range } }),
     db.pageEvent.count({ where: { type: "APPLY_CLICK", createdAt: range } }),
     db.lead.count({ where: { createdAt: range, ...ENQUIRY } }),
-    db.applicant.count({ where: { createdAt: range } }),
-    db.applicant.groupBy({ by: ["status"], where: { createdAt: range }, _count: true }),
-    db.applicant.groupBy({ by: ["programmeId"], where: { createdAt: range }, _count: true }),
-    db.applicant.groupBy({ by: ["branchId"], where: { createdAt: range }, _count: true }),
-    db.applicant.groupBy({ by: ["intakeId"], where: { createdAt: range }, _count: true }),
-    db.invoice.aggregate({ _sum: { amountMinor: true }, where: { status: "PAID", paidAt: range } }),
-    db.invoice.aggregate({ _sum: { amountMinor: true }, where: { status: "PENDING" } }),
+    db.applicant.count({ where: { createdAt: range, ...bw(b) } }),
+    db.applicant.groupBy({ by: ["status"], where: { createdAt: range, ...bw(b) }, _count: true }),
+    db.applicant.groupBy({ by: ["programmeId"], where: { createdAt: range, ...bw(b) }, _count: true }),
+    db.applicant.groupBy({ by: ["branchId"], where: { createdAt: range, ...bw(b) }, _count: true }),
+    db.applicant.groupBy({ by: ["intakeId"], where: { createdAt: range, ...bw(b) }, _count: true }),
+    db.invoice.aggregate({ _sum: { amountMinor: true }, where: { status: "PAID", paidAt: range, ...viaApplicant(b) } }),
+    db.invoice.aggregate({ _sum: { amountMinor: true }, where: { status: "PENDING", ...viaApplicant(b) } }),
     db.pageEvent.groupBy({ by: ["programmeId", "type"], where: { programmeId: { not: null }, type: { in: ["PAGE_VIEW", "APPLY_CLICK"] }, createdAt: range }, _count: true }),
-    db.applicant.groupBy({ by: ["utmSource"], where: { createdAt: range }, _count: true }),
+    db.applicant.groupBy({ by: ["utmSource"], where: { createdAt: range, ...bw(b) }, _count: true }),
     db.programme.findMany({ select: { id: true, name: true } }),
     db.pageEvent.groupBy({ by: ["device"], where: { type: "PAGE_VIEW", createdAt: range }, _count: true }),
     db.pageEvent.groupBy({ by: ["lang"], where: { type: "PAGE_VIEW", createdAt: range }, _count: true }),

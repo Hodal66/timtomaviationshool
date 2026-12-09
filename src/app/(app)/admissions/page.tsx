@@ -7,12 +7,14 @@ import { redirect } from "next/navigation";
 import { STAGES, label } from "@/lib/format";
 import { DataTable, type Col, type Row } from "@/components/dash/DataTable";
 import { getT } from "@/lib/i18n/server";
+import { bw, viaApplicant, viaHolder, branchScope, mayUseApplicant } from "@/lib/scope";
 export const dynamic = "force-dynamic";
 
 async function advance(fd: FormData) {
   "use server";
   const s = await getSession();
   if (!s || !can.admissions(s.role)) throw new Error("Not allowed");
+  if (!(await mayUseApplicant(s, String(fd.get("id"))))) throw new Error("Not allowed");
   const err = await advanceApplicant(String(fd.get("id")), s.name);
   revalidatePath("/admissions");
   if (err) redirect(`/admissions?e=${encodeURIComponent(err)}`);
@@ -22,6 +24,7 @@ async function advanceMany(ids: string[]) {
   "use server";
   const s = await getSession();
   if (!s || !can.admissions(s.role)) throw new Error("Not allowed");
+  const allowed = new Set((await db.applicant.findMany({ where: { id: { in: ids.slice(0, 100).map(String) }, ...bw(await branchScope(s)) }, select: { id: true } })).map((x) => x.id)); ids = ids.filter((i) => allowed.has(String(i)));
   let moved = 0; const blocked: string[] = [];
   for (const id of ids.slice(0, 100)) { const err = await advanceApplicant(String(id), s.name); if (err) blocked.push(err); else moved++; }
   revalidatePath("/admissions");
@@ -30,11 +33,11 @@ async function advanceMany(ids: string[]) {
 
 export default async function Admissions({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; branch?: string; course?: string; intake?: string; e?: string }> }) {
   const me = await getSession(); if (!me || !can.viewApplicants(me.role)) redirect("/dashboard");
-  const sp = await searchParams; const { t } = await getT(); const board = sp.view === "board";
+  const b = await branchScope(me); const sp = await searchParams; const { t } = await getT(); const board = sp.view === "board";
   const q = sp.q?.trim();
   const [apps, branches, courses, intakes] = await Promise.all([
     db.applicant.findMany({
-      where: { ...(sp.branch ? { branchId: sp.branch } : {}), ...(sp.course ? { programmeId: sp.course } : {}), ...(sp.intake ? { intakeId: sp.intake } : {}),
+      where: { ...(b ? { branchId: b } : sp.branch ? { branchId: sp.branch } : {}), ...(sp.course ? { programmeId: sp.course } : {}), ...(sp.intake ? { intakeId: sp.intake } : {}),
         ...(q ? { OR: [{ fullName: { contains: q, mode: "insensitive" } }, { reference: { contains: q.toUpperCase() } }, { email: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }] } : {}) },
       include: { branch: true, programme: true, intake: true, documents: true, invoices: true, assignedTo: true }, orderBy: { createdAt: "asc" } }),
     db.branch.findMany(), db.programme.findMany({ orderBy: { name: "asc" } }), db.intake.findMany({ orderBy: { startsOn: "asc" } }),

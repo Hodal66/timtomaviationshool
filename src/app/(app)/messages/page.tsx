@@ -5,22 +5,23 @@ import { getSession } from "@/lib/session";
 import { can } from "@/lib/perm";
 import { emailConfigured, waLink } from "@/lib/notify";
 import { label } from "@/lib/format";
+import { bw, viaApplicant, viaHolder, branchScope, mayUseApplicant } from "@/lib/scope";
 export const dynamic = "force-dynamic";
 
 async function mark(status: "SENT" | "SKIPPED", fd: FormData) {
   "use server";
   const s = await getSession();
   if (!s || !can.admissions(s.role)) throw new Error("Not allowed");
-  await db.notification.updateMany({ where: { id: String(fd.get("id")), channel: "WHATSAPP", status: "QUEUED" }, data: { status, sentAt: status === "SENT" ? new Date() : null } });
+  await db.notification.updateMany({ where: { id: String(fd.get("id")), channel: "WHATSAPP", status: "QUEUED", ...viaApplicant(await branchScope(s)) }, data: { status, sentAt: status === "SENT" ? new Date() : null } });
   revalidatePath("/messages"); revalidatePath("/dashboard");
 }
 
 /** WhatsApp messages waiting for staff, and the email log. Staff send WhatsApp from the school's own number in one click. */
 export default async function Messages() {
-  const me = await getSession(); if (!me || !can.admissions(me.role)) redirect("/dashboard");
+  const me = await getSession(); if (!me || !can.admissions(me.role)) redirect("/dashboard"); const b = await branchScope(me);
   const [queue, log] = await Promise.all([
-    db.notification.findMany({ where: { channel: "WHATSAPP", status: "QUEUED" }, orderBy: { createdAt: "asc" }, take: 100, include: { applicant: { select: { id: true, fullName: true, reference: true } } } }),
-    db.notification.findMany({ where: { channel: "EMAIL" }, orderBy: { createdAt: "desc" }, take: 30, include: { applicant: { select: { id: true, fullName: true } } } }),
+    db.notification.findMany({ where: { channel: "WHATSAPP", status: "QUEUED", ...viaApplicant(b) }, orderBy: { createdAt: "asc" }, take: 100, include: { applicant: { select: { id: true, fullName: true, reference: true } } } }),
+    db.notification.findMany({ where: { channel: "EMAIL", ...viaApplicant(b) }, orderBy: { createdAt: "desc" }, take: 30, include: { applicant: { select: { id: true, fullName: true } } } }),
   ]);
   return (<><div className="top"><h1>Messages</h1><p>Every status change creates a message for the applicant. Email is sent automatically; WhatsApp waits here for you to send it.</p></div>
     {!emailConfigured() && <p className="panel" style={{ borderLeft: "4px solid var(--orange)", marginBottom: 16 }}><b>Email is not sending yet.</b> Add the Gmail app password as <code>SMTP_PASS</code> in Vercel (Project, Settings, Environment Variables) and redeploy. Messages are still recorded below.</p>}

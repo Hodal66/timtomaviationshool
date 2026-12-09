@@ -4,24 +4,25 @@ import { ENQUIRY } from "@/lib/leads";
 import { emailConfigured } from "@/lib/notify";
 import { getSession } from "@/lib/session";
 import { getT } from "@/lib/i18n/server";
+import { bw, viaApplicant, viaHolder, branchScope, mayUseApplicant } from "@/lib/scope";
 export const dynamic = "force-dynamic";
 
 /** Staff home. Every number links to the screen where the work is done, and comes from the same tables the website writes to. */
 export default async function Dashboard() {
-  const since = new Date(Date.now() - 864e5); const { t } = await getT(); const me = await getSession();
-  const [byStatus, last14] = await Promise.all([db.applicant.groupBy({ by: ["status"], _count: true }), db.applicant.findMany({ where: { createdAt: { gte: new Date(Date.now() - 14 * 864e5) } }, select: { createdAt: true } })]);
+  const since = new Date(Date.now() - 864e5); const { t } = await getT(); const me = await getSession(); const b = await branchScope(me);
+  const [byStatus, last14] = await Promise.all([db.applicant.groupBy({ by: ["status"], where: bw(b), _count: true }), db.applicant.findMany({ where: { createdAt: { gte: new Date(Date.now() - 14 * 864e5) }, ...bw(b) }, select: { createdAt: true } })]);
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10); return { d, n: last14.filter((x) => x.createdAt.toISOString().slice(0, 10) === d).length }; }); const max = Math.max(1, ...days.map((x) => x.n)); const total = byStatus.reduce((n, x) => n + x._count, 0) || 1;
   const [newApps, toVerify, unpaid, enquiries, admitted, today, recent, recentEnq, courses, waQueue] = await Promise.all([
-    db.applicant.count({ where: { status: "SUBMITTED" } }),
-    db.applicant.count({ where: { status: "SUBMITTED", documents: { some: { status: "RECEIVED" } } } }),
-    db.invoice.aggregate({ where: { status: "PENDING" }, _count: true, _sum: { amountMinor: true } }),
+    db.applicant.count({ where: { status: "SUBMITTED", ...bw(b) } }),
+    db.applicant.count({ where: { status: "SUBMITTED", documents: { some: { status: "RECEIVED" } }, ...bw(b) } }),
+    db.invoice.aggregate({ where: { status: "PENDING", ...viaApplicant(b) }, _count: true, _sum: { amountMinor: true } }),
     db.lead.count({ where: { status: "NEW", ...ENQUIRY } }),
-    db.applicant.count({ where: { status: "ADMITTED" } }),
-    db.applicant.count({ where: { createdAt: { gte: since } } }),
-    db.applicant.findMany({ orderBy: { createdAt: "desc" }, take: 8, include: { programme: true, branch: true, intake: true } }),
+    db.applicant.count({ where: { status: "ADMITTED", ...bw(b) } }),
+    db.applicant.count({ where: { createdAt: { gte: since }, ...bw(b) } }),
+    db.applicant.findMany({ where: bw(b), orderBy: { createdAt: "desc" }, take: 8, include: { programme: true, branch: true, intake: true } }),
     db.lead.findMany({ where: ENQUIRY, orderBy: { createdAt: "desc" }, take: 5 }),
     db.programme.count({ where: { status: "PUBLISHED" } }),
-    db.notification.count({ where: { channel: "WHATSAPP", status: "QUEUED" } }),
+    db.notification.count({ where: { channel: "WHATSAPP", status: "QUEUED", ...viaApplicant(b) } }),
   ]);
   const K = (href: string, title: string, v: string | number, sub: string) => <a href={href} className="kpi" style={{ textDecoration: "none", color: "inherit" }}><span>{t(title)}</span><b>{v}</b><small style={{ color: "var(--muted)" }}>{sub}</small></a>;
   return (<><div className="hero"><h1>{t("Welcome back, {name}", { name: (me?.name ?? "").split(" ")[0] })}</h1><p>{t("What needs attention. Everything here is live from the website and the admissions, finance and course records.")}</p></div>

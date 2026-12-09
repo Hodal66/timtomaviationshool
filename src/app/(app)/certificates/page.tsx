@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { DataTable, type Col, type Row } from "@/components/dash/DataTable";
 import { getT } from "@/lib/i18n/server";
 import { revokeCertificate, reissueCertificate } from "@/lib/certificates";
+import { bw, viaApplicant, viaHolder, branchScope, mayUseApplicant } from "@/lib/scope";
 export const dynamic = "force-dynamic";
 const actor = async () => { const s = await getSession(); if (!s) throw new Error("Not allowed"); return { uid: s.uid, name: s.name, role: s.role }; };
 const done = (e?: string | null, ok?: string) => { revalidatePath("/certificates"); redirect("/certificates" + (e ? "?e=" + encodeURIComponent(e) : ok ? "?ok=" + encodeURIComponent(ok) : "")); };
@@ -14,8 +15,8 @@ async function reissue(fd: FormData) { "use server"; const r = await reissueCert
 
 export default async function Certificates({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
   const me = await getSession(); if (!me || !can.reports(me.role)) redirect("/dashboard");
-  const { t } = await getT(); const sp = await searchParams; const officer = can.approve(me.role);
-  const [rows, ext] = await Promise.all([db.certificate.findMany({ include: { holder: true, programme: true }, orderBy: { issuedOn: "desc" } }), db.externalExam.findMany({ where: { certificateNo: { not: null } }, include: { applicant: true }, orderBy: { certificateReceivedOn: "desc" } })]);
+  const { t } = await getT(); const sp = await searchParams; const officer = can.approve(me.role); const b = await branchScope(me);
+  const [rows, ext] = await Promise.all([db.certificate.findMany({ where: viaHolder(b), include: { holder: true, programme: true }, orderBy: { issuedOn: "desc" } }), db.externalExam.findMany({ where: { certificateNo: { not: null }, ...viaApplicant(b) }, include: { applicant: true }, orderBy: { certificateReceivedOn: "desc" } })]);
   const cols: Col[] = [{ key: "no", label: t("Number") }, { key: "holder", label: t("Holder") }, { key: "prog", label: t("Programme"), filter: true }, { key: "kind", label: t("Type"), filter: true }, { key: "mark", label: t("Final mark"), align: "right" }, { key: "on", label: t("Issued") }, { key: "status", label: t("Status"), filter: true }, { key: "act", label: "", sortable: false }];
   const data: Row[] = rows.map((c) => ({ id: c.id, v: { no: c.number, holder: c.holder.fullName, prog: c.programme.name, kind: c.kind, mark: c.finalMark ?? "", on: c.issuedOn.toISOString().slice(0, 10), status: c.status === "VALID" ? "Valid" : "Revoked" },
     c: { no: <>{c.status === "VALID" ? <a href={`/api/certificates/${c.number}`}>{c.number}</a> : c.number}{c.replacesNumber && <small style={{ display: "block", color: "var(--muted)" }}>{t("replaces")} {c.replacesNumber}</small>}</>, status: <><span className={`pill ${c.status === "VALID" ? "ok" : "bad"}`}>{c.status === "VALID" ? "Valid" : "Revoked"}</span>{c.revokeReason && <small style={{ display: "block", color: "var(--muted)", whiteSpace: "normal", maxWidth: 240 }}>{c.revokedBy}, {c.revokedAt?.toISOString().slice(0, 10)}: {c.revokeReason}</small>}</>,
