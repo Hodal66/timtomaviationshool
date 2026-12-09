@@ -21,7 +21,8 @@ function para(page: PDFPage, text: string, x: number, y: number, width: number, 
 }
 
 /** ADM-07: admission letter with a QR code that opens the School's verification page, plus a welcome pack page. */
-export async function buildAdmissionLetter(d: LetterData): Promise<Uint8Array> {
+export type LetterText = Partial<Record<"intro" | "validity" | "closing", string>>;
+export async function buildAdmissionLetter(d: LetterData, text: LetterText = {}): Promise<Uint8Array> {
   const pdf = await PDFDocument.create(); pdf.setTitle(`Admission letter ${d.reference}`); pdf.setAuthor(SITE.name); pdf.setSubject("Admission letter"); pdf.setCreationDate(d.admittedAt);
   const R = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold), I = await pdf.embedFont(StandardFonts.HelveticaOblique);
   const qr = await pdf.embedPng(await QRCode.toBuffer(letterUrl(d.reference), { margin: 1, width: 300, errorCorrectionLevel: "M" }));
@@ -31,13 +32,13 @@ export async function buildAdmissionLetter(d: LetterData): Promise<Uint8Array> {
   p1.drawText(day(d.admittedAt), { x: 48, y, size: 10, font: R, color: GREY }); p1.drawText(`Ref: ${d.reference}`, { x: 420, y, size: 10, font: B, color: NAVY }); y -= 34;
   p1.drawText("LETTER OF ADMISSION", { x: 48, y, size: 16, font: B, color: BLUE }); y -= 30;
   p1.drawText(safe(`Dear ${d.fullName},`), { x: 48, y, size: 11, font: R, color: NAVY }); y -= 22;
-  y = para(p1, `We are pleased to inform you that you have been admitted to ${SITE.name} for the programme below. Congratulations on this achievement.`, 48, y, 499, R, 11) - 10;
+  y = para(p1, text.intro ?? `We are pleased to inform you that you have been admitted to ${SITE.name} for the programme below. Congratulations on this achievement.`, 48, y, 499, R, 11) - 10;
   const rows: [string, string][] = [["Programme", d.programme], ...(d.qualification ? [["Qualification", d.qualification] as [string, string]] : []), ["Branch", d.branch], ["Intake", d.intake + (d.startsOn ? ` (classes start ${day(d.startsOn)})` : "")], ["Schedule", d.session], ...(d.feeRwf ? [["Tuition", money(d.feeRwf, "RWF")] as [string, string]] : [])];
   p1.drawRectangle({ x: 48, y: y - rows.length * 20 - 6, width: 499, height: rows.length * 20 + 14, color: rgb(0.95, 0.97, 0.99), borderColor: rgb(0.87, 0.9, 0.94), borderWidth: 1 }); y -= 10;
   for (const [k, v] of rows) { p1.drawText(k, { x: 60, y, size: 10, font: B, color: GREY }); para(p1, v, 170, y, 365, R, 10); y -= 20; } y -= 14;
-  y = para(p1, "This admission is offered on the basis of the documents you submitted, which have been verified, and of your registration payment. It remains valid for the intake named above. If you cannot start in that intake, contact Admissions before the start date so that your place can be moved.", 48, y, 499, R, 11) - 6;
+  y = para(p1, text.validity ?? "This admission is offered on the basis of the documents you submitted, which have been verified, and of your registration payment. It remains valid for the intake named above. If you cannot start in that intake, contact Admissions before the start date so that your place can be moved.", 48, y, 499, R, 11) - 6;
   if (d.requirements.length) { p1.drawText("Entry requirements confirmed by Admissions:", { x: 48, y, size: 10, font: B, color: NAVY }); y -= 16; for (const r of d.requirements.slice(0, 8)) y = para(p1, "-  " + r, 56, y, 480, R, 10, NAVY, 1.4); y -= 6; }
-  y = para(p1, "Your first-day instructions and welcome pack are on the next page. We look forward to welcoming you.", 48, y, 499, R, 11) - 22;
+  y = para(p1, text.closing ?? "Your first-day instructions and welcome pack are on the next page. We look forward to welcoming you.", 48, y, 499, R, 11) - 22;
   p1.drawText("Admissions Office", { x: 48, y, size: 11, font: B, color: NAVY }); y -= 14; p1.drawText(safe(SITE.name), { x: 48, y, size: 10, font: R, color: GREY }); y -= 14; p1.drawText("Issued electronically. Valid without a handwritten signature when verified with the code below.", { x: 48, y, size: 8, font: I, color: GREY });
   p1.drawImage(qr, { x: 437, y: 70, width: 110, height: 110 }); p1.drawText("Scan to verify this letter", { x: 48, y: 150, size: 10, font: B, color: NAVY }); p1.drawText(`Verification code: ${letterCode(d.reference)}`, { x: 48, y: 134, size: 10, font: R, color: NAVY });
   para(p1, `Or open ${SITE.url}/verify and enter reference ${d.reference} with the code. The School confirms the name, programme and current status.`, 48, 118, 360, R, 9, GREY);

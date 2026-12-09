@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { smtpOptions } from "./smtp";
 import { db } from "./db";
 import { SITE } from "./site";
+import { livetext, render } from "./templates";
 
 /** The school's sender and staff inbox. Sending needs the Gmail app password in SMTP_PASS; without it messages are recorded as not sent. */
 const FROM_ADDR = process.env.EMAIL_FROM_ADDRESS?.trim() || "timtomaviationschool@gmail.com";
@@ -24,7 +25,7 @@ export async function sendEmail(to: string, subject: string, text: string) {
   await transport().sendMail({ from: `${SITE.name} <${FROM_ADDR}>`, replyTo: FROM_ADDR, to, subject, text });
 }
 
-export type Msg = { template: string; subject: string; text: string };
+export type Msg = { template: string; subject: string; text: string; /** Values for the placeholders of an edited template (event-specific ones). */ vars?: Record<string, string> };
 const sign = `\n\n${SITE.name}\n${SITE.phoneDisplay} · ${SITE.address}`;
 const trackUrl = (ref: string) => `${SITE.url}/track?ref=${ref}`;
 const money = (n: number, c: string) => `${c} ${n.toLocaleString("en-US")}`;
@@ -36,11 +37,11 @@ const first = (a: A) => a.fullName.split(" ")[0];
 export const COPY = {
   submitted: (a: A): Msg => ({ template: "submitted", subject: `We received your application ${a.reference}`,
     text: `Hello ${first(a)},\n\nThank you for applying to ${a.programme.name}. Your reference is ${a.reference}.\nPlacement requested: ${a.branch.name}, ${a.session === "WEEKDAY" ? "weekday" : "weekend"} schedule, ${a.intake.label} intake.\n\nFollow your application, upload documents and see payment details here:\n${trackUrl(a.reference!)}${sign}` }),
-  docMissing: (a: A, kind: string): Msg => ({ template: "doc_missing", subject: `Please send your ${kind} (${a.reference})`,
+  docMissing: (a: A, kind: string): Msg => ({ template: "doc_missing", subject: `Please send your ${kind} (${a.reference})`, vars: { kind },
     text: `Hello ${first(a)},\n\nWe could not accept your "${kind}" for ${a.programme.name}. Please upload a clear copy here:\n${trackUrl(a.reference!)}${sign}` }),
-  invoice: (a: A, ref: string, description: string, amount: number): Msg => ({ template: "invoice", subject: `Invoice ${ref}: ${money(amount, "RWF")}`,
+  invoice: (a: A, ref: string, description: string, amount: number): Msg => ({ template: "invoice", subject: `Invoice ${ref}: ${money(amount, "RWF")}`, vars: { invoiceRef: ref, description, amount: money(amount, "RWF") },
     text: `Hello ${first(a)},\n\nInvoice ${ref}: ${description}, ${money(amount, "RWF")}.\nPlease pay using the reference ${ref}. We confirm the payment before your status changes.\n${trackUrl(a.reference!)}${sign}` }),
-  paid: (a: A, ref: string): Msg => ({ template: "paid", subject: `Payment received (${ref})`,
+  paid: (a: A, ref: string): Msg => ({ template: "paid", subject: `Payment received (${ref})`, vars: { invoiceRef: ref },
     text: `Hello ${first(a)},\n\nWe have confirmed your payment ${ref}. Thank you.\n${trackUrl(a.reference!)}${sign}` }),
   status: (a: A, status: string): Msg => {
     const map: Record<string, [string, string]> = {
@@ -56,6 +57,12 @@ export const COPY = {
   placement: (a: A): Msg => ({ template: "placement", subject: `Your placement was updated (${a.reference})`,
     text: `Hello ${first(a)},\n\nYour placement for ${a.programme.name} is now ${a.branch.name}, ${a.session === "WEEKDAY" ? "weekday" : "weekend"} schedule, ${a.intake.label} intake.\n${trackUrl(a.reference!)}${sign}` }),
 };
+
+/** SYS-04: if staff published their own wording for this message, use it. Only built-in messages that have a template here can be changed; everything else is unchanged. */
+export const baseVars = (a: A): Record<string, string> => ({ name: first(a), fullName: a.fullName, reference: a.reference ?? "", programme: a.programme.name, branch: a.branch.name, intake: a.intake.label, schedule: a.session === "WEEKDAY" ? "weekday" : "weekend", link: a.reference ? trackUrl(a.reference) : SITE.url, school: SITE.name, signature: sign });
+export async function withTemplate(m: Msg, a: A): Promise<Msg> {
+  try { const t = await livetext("MESSAGE", m.template); if (!t) return m; const v = { ...baseVars(a), ...(m.vars ?? {}) }; return { ...m, subject: render(t.subject ?? m.subject, v).slice(0, 200), text: render(t.body, v) }; } catch { return m; }
+}
 
 /* ---------- the notification engine (NTF) ---------- */
 export const CATEGORIES = ["ADMISSION", "PAYMENT", "ATTENDANCE", "LEARNING", "EXAMS", "SUPPORT", "GENERAL"] as const;
@@ -84,7 +91,7 @@ export async function notifyApplicant(applicantId: string, build: (a: A) => Msg,
   try {
     const a = await db.applicant.findUnique({ where: { id: applicantId }, include: { programme: { select: { name: true } }, intake: { select: { label: true } }, branch: { select: { name: true } } } });
     if (!a || !a.reference) return;
-    const m = build(a as A); const category = o.category ?? categoryOf(m.template); const locked = LOCKED.includes(category);
+    const m = await withTemplate(build(a as A), a as A); const category = o.category ?? categoryOf(m.template); const locked = LOCKED.includes(category);
     const prefs = await db.notificationPref.findMany({ where: { applicantId, category } }); const on = (ch: string) => locked || (prefs.find((p) => p.channel === ch)?.enabled ?? true);
     const put = async (channel: "IN_APP" | "EMAIL" | "WHATSAPP", to: string, status: "QUEUED" | "SENT" | "SKIPPED", error?: string) => {
       try { return await db.notification.create({ data: { applicantId, channel, template: m.template, to, subject: m.subject, body: m.text, status, error: error ?? null, category, dedupeKey: o.dedupeKey ?? null, ...(status === "SENT" ? { sentAt: new Date() } : {}) } }); } catch (e) { if (isDuplicate(e)) return null; throw e; }

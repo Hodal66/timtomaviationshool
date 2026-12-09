@@ -918,3 +918,22 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([actorId])
 }
+
+/// Editable message ("MESSAGE") and admission-letter ("LETTER") texts. subject/body are the draft; liveSubject/liveBody are what is sent. No row = built-in text.
+model Template {
+  id          String    @id @default(cuid())
+  kind        String
+  key         String
+  subject     String?
+  body        String
+  liveSubject String?
+  liveBody    String?
+  version     Int       @default(0)
+  publishedAt DateTime?
+  publishedBy String?
+  updatedBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([kind, key])
+}
