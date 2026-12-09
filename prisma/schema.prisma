@@ -203,6 +203,8 @@ model Applicant {
   attendance        Attendance[]
   certificates      Certificate[]
   notifications     Notification[]
+  notifPrefs        NotificationPref[]
+  consents          ConsentRecord[]
 
   @@index([status])
   @@index([branchId])
@@ -473,6 +475,7 @@ model Asset {
 enum NotifyChannel {
   EMAIL
   WHATSAPP
+  IN_APP
 }
 
 enum NotifyStatus {
@@ -495,9 +498,46 @@ model Notification {
   error       String?
   createdAt   DateTime      @default(now())
   sentAt      DateTime?
+  /// NTF-04: one message per event per person per channel. Null = no key (always sent).
+  dedupeKey   String?
+  /// NTF-08: how many times sending was tried, and when.
+  attempts    Int           @default(0)
+  lastTriedAt DateTime?
+  /// NTF-02: when the person opened an in-app message.
+  readAt      DateTime?
+  /// NTF-11: ADMISSION, PAYMENT, ATTENDANCE, LEARNING, EXAMS, SUPPORT or GENERAL.
+  category    String        @default("GENERAL")
 
+  @@unique([applicantId, channel, dedupeKey])
+  @@index([applicantId, channel, readAt])
   @@index([status, channel])
   @@index([applicantId])
+}
+
+/// NTF-11: a person turns a category off on a channel. Critical categories cannot be turned off.
+model NotificationPref {
+  id          String        @id @default(cuid())
+  applicantId String
+  applicant   Applicant     @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  category    String
+  channel     NotifyChannel
+  enabled     Boolean       @default(true)
+  updatedAt   DateTime      @default(now())
+
+  @@unique([applicantId, category, channel])
+}
+
+/// NTF-12: every grant or withdrawal of consent to a channel, with where it was given.
+model ConsentRecord {
+  id          String        @id @default(cuid())
+  applicantId String
+  applicant   Applicant     @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  channel     NotifyChannel
+  granted     Boolean
+  source      String
+  at          DateTime      @default(now())
+
+  @@index([applicantId, channel, at])
 }
 
 /// One-time passcode sent to an applicant's email to prove ownership. Only a salted hash is stored.

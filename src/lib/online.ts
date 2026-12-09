@@ -3,7 +3,7 @@ import type { AttendanceStatus } from "@prisma/client";
 import { db } from "./db";
 import { parseCsv, type Actor } from "./lecturers";
 import { alertLowAttendance, kigaliDate, STATUSES } from "./teaching";
-import { notifyApplicant, type Msg } from "./notify";
+import { alertStaff, notifyApplicant, type Msg } from "./notify";
 import { SITE } from "./site";
 
 export const MODES = ["CAMPUS", "ONLINE", "HYBRID"] as const;
@@ -89,17 +89,18 @@ export async function importMeetAttendance(a: Actor, slotId: string, dateISO: st
   const slot = await canRun(a, slotId); if (typeof slot === "string") return slot; if (slot.mode === "CAMPUS") return "This class is on campus. Change it to online or hybrid first."; const session = await sessionFor(slotId, dateISO, slot.dayOfWeek); if (typeof session === "string") return session;
   const { rows, errors } = parseMeetCsv(csv); if (!rows.length) return errors[0] ?? "No participants found in the file."; const rules = rulesOf(slot.group.programme.meetRules);
   const students = await db.applicant.findMany({ where: { classGroupId: slot.groupId, status: "ENROLLED" }, select: { id: true, email: true, schoolEmail: true } }); const existing = new Map((await db.attendance.findMany({ where: { sessionId: session.id } })).map((x) => [x.applicantId, x]));
-  const used = new Set<string>(); const out = { present: 0, late: 0, absent: 0, campus: 0, unmatched: [] as string[], warnings: errors }; const tell: { id: string; status: string; note: string | null }[] = [];
+  const absent: string[] = []; const used = new Set<string>(); const out = { present: 0, late: 0, absent: 0, campus: 0, unmatched: [] as string[], warnings: errors }; const tell: { id: string; status: string; note: string | null }[] = [];
   for (const s of students) { const row = rows.find((r) => r.email === s.schoolEmail?.toLowerCase()) ?? rows.find((r) => r.email === s.email?.toLowerCase()); if (row) used.add(row.email); const old = existing.get(s.id);
     const res = classify(rules, slot.startMin, slot.endMin, row ? row.join ?? slot.startMin : null, row?.leave ?? null, row?.minutes ?? null); const detail = row ? { joinAt: at(session.date, row.join), leaveAt: at(session.date, row.leave), minutes: row.minutes } : {};
     if (old?.method === "CORRECTED") { await db.attendance.update({ where: { id: old.id }, data: detail }); continue; }
     if (old && ["QR", "ROLL", "OFFLINE"].includes(old.method) && RANK[old.status] >= RANK[res.status]) { out.campus++; await db.attendance.update({ where: { id: old.id }, data: detail }); continue; }
     await db.attendance.upsert({ where: { applicantId_sessionId: { applicantId: s.id, sessionId: session.id } }, update: { status: res.status, method: "MEET", note: res.note, markedAt: new Date(), ...detail }, create: { applicantId: s.id, sessionId: session.id, status: res.status, method: "MEET", note: res.note, ...detail } });
-    out[res.status === "PRESENT" ? "present" : res.status === "LATE" ? "late" : "absent"]++; if (res.status !== "PRESENT" && (!old || old.status !== res.status)) tell.push({ id: s.id, status: res.status, note: res.note }); }
+    out[res.status === "PRESENT" ? "present" : res.status === "LATE" ? "late" : "absent"]++; if (res.status === "ABSENT") absent.push(s.id); if (res.status !== "PRESENT" && (!old || old.status !== res.status)) tell.push({ id: s.id, status: res.status, note: res.note }); }
   out.unmatched = rows.filter((r) => !used.has(r.email)).map((r) => (r.name ? `${r.name} <${r.email}>` : r.email));
   await db.classSession.update({ where: { id: session.id }, data: { meetImportedAt: new Date(), log: [...(session.log as Log[]), { at: new Date().toISOString(), by: a.name, action: "Meet report imported", note: `${out.present} present, ${out.late} late, ${out.absent} absent, ${out.campus} kept from campus, ${out.unmatched.length} not matched` }] as never } });
   for (const x of tell) await notifyApplicant(x.id, (p): Msg => ({ template: x.status === "LATE" ? "online_late" : "online_absent", subject: x.status === "LATE" ? `You joined ${slot.subject} late` : `You were marked absent from ${slot.subject}`,
-    text: `Hello ${p.fullName.split(" ")[0]},\n\n${x.status === "LATE" ? `You joined the online class ${slot.subject} on ${dateISO} late` : `You were marked absent from the online class ${slot.subject} on ${dateISO}`}${x.note ? ` (${x.note})` : ""}. If this is wrong, tell your lecturer today so it can be corrected.\n${SITE.url}/me\n\n${SITE.name}` }));
+    text: `Hello ${p.fullName.split(" ")[0]},\n\n${x.status === "LATE" ? `You joined the online class ${slot.subject} on ${dateISO} late` : `You were marked absent from the online class ${slot.subject} on ${dateISO}`}${x.note ? ` (${x.note})` : ""}. If this is wrong, tell your lecturer today so it can be corrected.\n${SITE.url}/me\n\n${SITE.name}` }), { dedupeKey: `${x.status === "LATE" ? "online_late" : "online_absent"}:${slotId}:${dateISO}` });
+  for (const id of absent) await escalateRepeatedAbsence(slot.groupId, id, session.date, slot.subject);
   await alertLowAttendance(slot.groupId); return out;
 }
 /** VCL-07: the lecturer corrects one mark with a reason. The change is written to the session log and later imports leave it alone. */
@@ -122,4 +123,19 @@ export async function publishRecording(a: Actor, slotId: string, dateISO: string
   const title = `Recording: ${slot.subject}, ${dateISO}`; if (await db.resource.findFirst({ where: { groupId: slot.groupId, title, deletedAt: null } })) return "A recording for this session is already published.";
   const r = await db.resource.create({ data: { title, kind: "VIDEO", programmeId: slot.group.programmeId, groupId: slot.groupId, module: slot.subject, ownerId: a.uid, status: "APPROVED", reviewedBy: a.name, visibility: "STUDENTS", viewOnly: true, licence: "School copyright", tags: ["recording"], versions: { create: { version: 1, url: u.toString().slice(0, 500), uploadedBy: a.name, note: "Class recording" } } } });
   await db.classSession.update({ where: { id: session.id }, data: { log: [...(session.log as Log[]), { at: new Date().toISOString(), by: a.name, action: "Recording published" }] as never } }); return { id: r.id };
+}
+
+/**
+ * NTF-09 / VCL-06: a student who missed two online classes in a row creates a follow-up for the Training Manager:
+ * a note on the student's record and an alert to the staff inbox. At most once a week per student.
+ */
+export async function escalateRepeatedAbsence(groupId: string, applicantId: string, date: Date, subject: string): Promise<boolean> {
+  const last = await db.classSession.findMany({ where: { slot: { groupId, mode: { in: ["ONLINE", "HYBRID"] } }, date: { lte: date } }, orderBy: { date: "desc" }, take: 2, include: { records: { where: { applicantId }, select: { status: true } } } });
+  if (last.length < 2 || !last.every((x) => x.records[0]?.status === "ABSENT")) return false;
+  const text = "Missed 2 online classes in a row. The Training Manager has been alerted.";
+  if (await db.applicationEvent.count({ where: { applicantId, message: text, createdAt: { gte: new Date(Date.now() - 7 * 864e5) } } })) return false;
+  const a = await db.applicant.findUnique({ where: { id: applicantId }, select: { fullName: true, reference: true, phone: true } }); if (!a) return false;
+  await db.applicationEvent.create({ data: { applicantId, type: "SYSTEM", actorName: "System", message: text } });
+  await alertStaff(`Follow-up needed: ${a.fullName} missed 2 online classes`, `${a.fullName} (${a.reference ?? "no reference"}) was absent from the last two online sessions of ${subject}, most recently on ${date.toISOString().slice(0, 10)}.\nPlease contact the student${a.phone ? " on " + a.phone : ""}.\n${SITE.url}/admissions`);
+  return true;
 }

@@ -102,7 +102,7 @@ export async function sendDueReminders(now = new Date()) {
   const soon = new Date(+now + 3 * 864e5), gap = new Date(+now - 3 * 864e5);
   const due = await db.invoice.findMany({ where: { status: "PENDING", dueOn: { lte: soon }, OR: [{ remindedAt: null }, { remindedAt: { lt: gap } }] }, include: { payments: true }, take: 200 });
   for (const i of due) { const left = outstandingOn(i); if (left <= 0) continue; const late = i.dueOn! < now;
-    await notifyApplicant(i.applicantId, (a): Msg => ({ template: late ? "invoice_overdue" : "invoice_due", subject: `${late ? "Payment overdue" : "Payment due soon"}: ${i.reference}`, text: `Hello ${a.fullName.split(" ")[0]},\n\n${i.description}: ${money(left, "RWF")} ${late ? "was due on" : "is due on"} ${i.dueOn!.toISOString().slice(0, 10)}.\nPay by mobile money or bank using the reference ${i.reference}, then report the payment on your dashboard:\n${SITE.url}/me\n\n${SITE.name}` }));
+    await notifyApplicant(i.applicantId, (a): Msg => ({ template: late ? "invoice_overdue" : "invoice_due", subject: `${late ? "Payment overdue" : "Payment due soon"}: ${i.reference}`, text: `Hello ${a.fullName.split(" ")[0]},\n\n${i.description}: ${money(left, "RWF")} ${late ? "was due on" : "is due on"} ${i.dueOn!.toISOString().slice(0, 10)}.\nPay by mobile money or bank using the reference ${i.reference}, then report the payment on your dashboard:\n${SITE.url}/me\n\n${SITE.name}` }), { dedupeKey: `${late ? "overdue" : "due"}:${i.id}:${now.toISOString().slice(0, 10)}` });
     await db.invoice.update({ where: { id: i.id }, data: { remindedAt: now } }); }
   return due.length;
 }
