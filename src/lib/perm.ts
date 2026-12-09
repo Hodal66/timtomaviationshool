@@ -8,5 +8,7 @@ export const can = {
   /** Read access to applicant records and invoices (least privilege: no lecturers, marketing or academic staff). */
   viewApplicants: (r: Role) => ["ADMIN", "ADMISSIONS", "BRANCH_MANAGER", "FINANCE"].includes(r),
   finance: (r: Role) => ["ADMIN", "FINANCE"].includes(r),
+  /** SYS-03: the audit log shows who changed money, grades, certificates and accounts. */
+  audit: (r: Role) => r === "ADMIN",
   reports: (r: Role) => ["ADMIN", "BRANCH_MANAGER", "MARKETING", "ACADEMIC", "FINANCE", "ADMISSIONS"].includes(r),
 };

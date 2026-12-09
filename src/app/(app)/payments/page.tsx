@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { audit } from "@/lib/audit";
 import { can } from "@/lib/perm";
 import { label, money } from "@/lib/format";
 import { recordPayment, matchStatement, outstandingOn, CHANNELS, CURRENCIES, getRates } from "@/lib/finance";
@@ -25,7 +26,7 @@ async function confirmClaim(fd: FormData) {
 async function rejectClaim(fd: FormData) {
   "use server";
   const s = await fin(); const c = await db.payment.findUnique({ where: { id: String(fd.get("id")) } }); if (!c || c.status !== "UNMATCHED") return done();
-  await db.payment.delete({ where: { id: c.id } }); if (c.applicantId) await db.applicationEvent.create({ data: { applicantId: c.applicantId, type: "PAYMENT", actorName: s.name, message: `Reported payment ${c.reference} was not found by Finance and was removed.` } });
+  await db.payment.delete({ where: { id: c.id } }); await audit(s, "payment.reject", "Payment", c.id, `Reported payment ${c.reference} removed: not found by Finance`, { reference: c.reference, amountMinor: c.amountMinor, currency: c.currency, channel: c.channel }); if (c.applicantId) await db.applicationEvent.create({ data: { applicantId: c.applicantId, type: "PAYMENT", actorName: s.name, message: `Reported payment ${c.reference} was not found by Finance and was removed.` } });
   done(null, "Reported payment removed.");
 }
 async function importStatement(fd: FormData) {
@@ -36,7 +37,7 @@ async function importStatement(fd: FormData) {
 async function setRate(fd: FormData) {
   "use server";
   const s = await fin(); const currency = String(fd.get("currency")), rate = Number(fd.get("rate")); if (!["USD", "CDF"].includes(currency) || !(rate > 0)) return done("Enter a rate greater than zero.");
-  await db.exchangeRate.upsert({ where: { currency: currency as never }, update: { rwfPerUnit: rate, updatedBy: s.name }, create: { currency: currency as never, rwfPerUnit: rate, updatedBy: s.name } }); done(null, `${currency} rate saved.`);
+  await db.exchangeRate.upsert({ where: { currency: currency as never }, update: { rwfPerUnit: rate, updatedBy: s.name }, create: { currency: currency as never, rwfPerUnit: rate, updatedBy: s.name } }); await audit(s, "fx.rate", "ExchangeRate", currency, `${currency} rate set to ${rate} RWF`); done(null, `${currency} rate saved.`);
 }
 
 export default async function Payments({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {

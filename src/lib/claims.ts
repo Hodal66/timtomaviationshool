@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { sessionDates, type Actor } from "./lecturers";
 import { kigaliDate } from "./teaching";
+import { withAudit } from "./audit";
 
 export type Line = { date: string; slotId: string; subject: string; group: string; hours: number; reported: boolean; attendance: boolean; paid: boolean };
 export type Clearance = { reports: boolean; attendance: boolean; grades: boolean; missingReports: number; missingAttendance: number; lateGrades: number };
@@ -34,7 +35,7 @@ export async function buildClaim(lecturerId: string, period: string) {
 export const cleared = (c: Clearance) => c.reports && c.attendance && c.grades;
 
 /** The lecturer submits (or resubmits after a return) the claim for a month that has ended or is the current month. */
-export async function submitClaim(a: Actor, period: string): Promise<string | null> {
+async function submitClaimImpl(a: Actor, period: string): Promise<string | null> {
   if (a.role !== "LECTURER") return "Only lecturers submit their own claims."; if (!periodOk(period)) return "Choose a month."; const now = kigaliDate(); const cur = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`; if (period > cur) return "You cannot claim for a future month.";
   const p = await db.lecturerProfile.findUnique({ where: { userId: a.uid } }); if (!p || p.rate <= 0) return "Your pay rate is not set. Ask the academic office.";
   const old = await db.paymentClaim.findUnique({ where: { lecturerId_period: { lecturerId: a.uid, period } } }); if (old && old.status !== "RETURNED") return "You already submitted a claim for this month.";
@@ -44,7 +45,7 @@ export async function submitClaim(a: Actor, period: string): Promise<string | nu
   if (old) await db.paymentClaim.update({ where: { id: old.id }, data }); else await db.paymentClaim.create({ data: { lecturerId: a.uid, period, ...data } }); return null;
 }
 /** One step of the chain, a return with a comment, or the payment by Finance. The same person may not approve two steps. Clearance must be complete before the coordinator approves. */
-export async function actOnClaim(a: Actor, id: string, act: "coordinator" | "academic" | "finance" | "return" | "answer", note?: string, paidRef?: string): Promise<string | null> {
+async function actOnClaimImpl(a: Actor, id: string, act: "coordinator" | "academic" | "finance" | "return" | "answer", note?: string, paidRef?: string): Promise<string | null> {
   const c = await db.paymentClaim.findUnique({ where: { id } }); if (!c) return "Claim not found."; const hist = c.history as Hist[]; const n = (note ?? "").trim().slice(0, 500);
   const staff = [...STEP.coordinator.roles, ...STEP.finance.roles];
   if (act === "answer") { if (!staff.includes(a.role)) return "Not allowed."; if (!n) return "Write the answer."; await db.paymentClaim.update({ where: { id }, data: { openQuery: false, history: [...hist, { at: new Date().toISOString(), by: a.name, uid: a.uid, action: "Answer", note: n }] as never, updatedAt: new Date() } }); return null; }
@@ -67,3 +68,7 @@ export async function claimsSummary(period?: string) {
   const rows = await db.paymentClaim.findMany({ where: period ? { period } : {}, select: { status: true, amount: true, currency: true } }); const out: Record<string, { n: number; RWF: number; USD: number }> = {};
   for (const r of rows) { const o = (out[r.status] ??= { n: 0, RWF: 0, USD: 0 }); o.n++; o[r.currency as "RWF" | "USD"] = (o[r.currency as "RWF" | "USD"] ?? 0) + r.amount; } return out;
 }
+
+/* ---------- audit log (SYS-03): the actions above are written to the audit log when they succeed ---------- */
+export const submitClaim = withAudit(submitClaimImpl, { action: "claim.submit", entity: "PaymentClaim", who: (a) => a[0], id: (a) => a[1], summary: (a) => `Pay claim submitted for ${a[1]}` });
+export const actOnClaim = withAudit(actOnClaimImpl, { action: "claim.act", entity: "PaymentClaim", who: (a) => a[0], id: (a) => a[1], summary: (a) => `Pay claim: ${a[2]}${a[4] ? ", transfer reference " + a[4] : ""}` });

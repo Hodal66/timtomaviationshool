@@ -2,6 +2,7 @@ import { db } from "./db";
 import { asModules } from "./catalogue";
 import { kigaliDate } from "./teaching";
 import { cleanPhone } from "./apply";
+import { withAudit } from "./audit";
 
 export type Actor = { uid: string; name: string; role: string };
 export const MANAGERS = ["ADMIN", "ACADEMIC", "BRANCH_MANAGER"];
@@ -32,7 +33,7 @@ export function cleanProfile(d: ProfileInput): Record<string, unknown> | string 
 }
 
 /** LEC-01: a lecturer is a staff account with the LECTURER role plus a profile. */
-export async function createLecturer(a: Actor, d: { name: string; email: string; password: string } & ProfileInput): Promise<string | { id: string }> {
+async function createLecturerImpl(a: Actor, d: { name: string; email: string; password: string } & ProfileInput): Promise<string | { id: string }> {
   if (!MANAGERS.includes(a.role)) return "Not allowed."; const name = (d.name ?? "").trim().slice(0, 80), email = (d.email ?? "").trim().toLowerCase();
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) return "Enter a name and a valid email."; if ((d.password ?? "").length < 10) return "The first password needs at least 10 characters.";
   if (await db.user.findUnique({ where: { email } })) return "That email already has an account.";
@@ -40,7 +41,7 @@ export async function createLecturer(a: Actor, d: { name: string; email: string;
   const bcrypt = (await import("bcryptjs")).default; const u = await db.user.create({ data: { name, email, role: "LECTURER", passwordHash: await bcrypt.hash(d.password, 10), lecturer: { create: prof as never } } }); return { id: u.id };
 }
 /** LEC-03: ordinary fields change at once; sensitive ones (pay and bank) wait for a second person's approval. Lecturers may change only their own contact and availability. */
-export async function updateLecturer(a: Actor, userId: string, d: ProfileInput): Promise<string | { pending: boolean }> {
+async function updateLecturerImpl(a: Actor, userId: string, d: ProfileInput): Promise<string | { pending: boolean }> {
   const self = a.uid === userId; if (!MANAGERS.includes(a.role) && !(self && a.role === "LECTURER")) return "Not allowed.";
   const allowed = self && !MANAGERS.includes(a.role) ? ["phone", "languages", "qualifications", "licences", "accountNumber", "bankName", "payChannel"] : [...PLAIN, ...SENSITIVE];
   const bad = Object.keys(d).filter((k) => !allowed.includes(k)); if (bad.length) return "You cannot change: " + bad.join(", ") + ".";
@@ -53,14 +54,14 @@ export async function updateLecturer(a: Actor, userId: string, d: ProfileInput):
   return { pending: Object.keys(sens).length > 0 };
 }
 /** A sensitive change is applied only when someone other than the requester approves it (Finance or an administrator). Logged either way. */
-export async function decideChange(a: Actor, id: string, approve: boolean): Promise<string | null> {
+async function decideChangeImpl(a: Actor, id: string, approve: boolean): Promise<string | null> {
   if (!["ADMIN", "FINANCE"].includes(a.role)) return "Only Finance or an administrator can approve pay and bank changes."; const c = await db.profileChange.findUnique({ where: { id } }); if (!c || c.status !== "PENDING") return "Nothing to decide.";
   if (c.requestedById === a.uid) return "A change must be approved by someone other than the person who asked for it.";
   if (approve) await db.lecturerProfile.update({ where: { userId: c.userId }, data: { ...(c.fields as object), updatedAt: new Date() } as never });
   await db.profileChange.update({ where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", decidedBy: a.name, decidedAt: new Date() } }); return null;
 }
 /** LEC-04: archive keeps everything and stops sign-in; reactivation is one click. Future classes must be reassigned first. */
-export async function setActive(a: Actor, userId: string, active: boolean): Promise<string | null> {
+async function setActiveImpl(a: Actor, userId: string, active: boolean): Promise<string | null> {
   if (!MANAGERS.includes(a.role)) return "Not allowed."; const u = await db.user.findUnique({ where: { id: userId } }); if (!u || u.role !== "LECTURER") return "Lecturer not found.";
   if (!active && (await db.timetableSlot.count({ where: { lecturerId: userId } }))) return "This lecturer still has classes in the timetable. Give them to another lecturer first.";
   await db.user.update({ where: { id: userId }, data: { active } }); return null;
@@ -155,3 +156,9 @@ export async function decideSubstitute(a: Actor, id: string, approve: boolean, s
   else if (!(note ?? "").trim()) return "Give a reason when you refuse.";
   await db.substituteRequest.update({ where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", substituteId: approve ? substituteId : null, decidedBy: a.name, note: (note ?? "").trim().slice(0, 400) || null } }); return null;
 }
+
+/* ---------- audit log (SYS-03): the actions above are written to the audit log when they succeed ---------- */
+export const createLecturer = withAudit(createLecturerImpl, { action: "lecturer.create", entity: "Lecturer", who: (a) => a[0], id: (_a, r) => (r as { id: string }).id, summary: () => "Lecturer account created" });
+export const updateLecturer = withAudit(updateLecturerImpl, { action: "lecturer.update", entity: "Lecturer", who: (a) => a[0], id: (a) => a[1], summary: (a, r) => `Profile updated (${Object.keys(a[2] ?? {}).join(", ")})${(r as { pending: boolean }).pending ? ": pay or bank change waits for approval" : ""}` });
+export const decideChange = withAudit(decideChangeImpl, { action: "lecturer.change", entity: "ProfileChange", who: (a) => a[0], id: (a) => a[1], summary: (a) => `Pay or bank change ${a[2] ? "approved" : "refused"}` });
+export const setActive = withAudit(setActiveImpl, { action: "user.active", entity: "User", who: (a) => a[0], id: (a) => a[1], summary: (a) => `Account ${a[2] ? "reactivated" : "archived"}` });

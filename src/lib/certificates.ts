@@ -5,6 +5,7 @@ import { resultsFor, type Actor } from "./assessment";
 import { notifyApplicant, type Msg } from "./notify";
 import { safe, day } from "./docs";
 import { SITE } from "./site";
+import { withAudit } from "./audit";
 
 const officer = (a: Actor) => a.role === "ADMIN" || a.role === "ACADEMIC";
 export const certKind = (programmeType: string) => (programmeType === "ADVANCED_CERTIFICATE" ? "Advanced Certificate" : programmeType === "DIPLOMA" ? "Diploma" : "Certificate");
@@ -14,7 +15,7 @@ export async function nextCertNumber(year = new Date().getUTCFullYear()) {
   return `TAS-${year}-${String((last ? Number(last.number.split("-")[2]) || 0 : 0) + 1).padStart(6, "0")}`;
 }
 /** CRT-01: a School certificate is issued only to an enrolled student whose results are complete, published and at or above the pass mark, once. */
-export async function issueCertificate(a: Actor, applicantId: string): Promise<string | { number: string }> {
+async function issueCertificateImpl(a: Actor, applicantId: string): Promise<string | { number: string }> {
   if (!officer(a)) return "Only academic staff can issue certificates."; const s = await db.applicant.findUnique({ where: { id: applicantId }, include: { programme: true } }); if (!s) return "Student not found."; if (s.status !== "ENROLLED") return "Only enrolled students can receive a certificate.";
   if (await db.certificate.findFirst({ where: { holderId: applicantId, programmeId: s.programmeId, status: "VALID" } })) return "This student already holds a valid certificate for this programme. Revoke it first to reissue.";
   const r = await resultsFor(applicantId); if (!r || !r.result.complete) return "Results are not complete: every part of the grading scheme needs a published mark."; if (!r.result.passed) return `The final mark (${r.result.overall}%) is below the pass mark (${r.scheme.passMark}%).`;
@@ -24,12 +25,12 @@ export async function issueCertificate(a: Actor, applicantId: string): Promise<s
   return "Could not allocate a certificate number. Try again.";
 }
 /** CRT-03: revocation needs a reason and is recorded with who and when. The certificate then fails public verification. */
-export async function revokeCertificate(a: Actor, number: string, reasonRaw: string): Promise<string | null> {
+async function revokeCertificateImpl(a: Actor, number: string, reasonRaw: string): Promise<string | null> {
   if (!officer(a)) return "Only academic staff can revoke certificates."; const reason = (reasonRaw ?? "").trim().slice(0, 400); if (reason.length < 5) return "Give the reason for revoking."; const c = await db.certificate.findUnique({ where: { number } }); if (!c) return "Certificate not found."; if (c.status === "REVOKED") return "Already revoked.";
   await db.certificate.update({ where: { number }, data: { status: "REVOKED", revokedAt: new Date(), revokedBy: a.name, revokeReason: reason } }); await db.applicationEvent.create({ data: { applicantId: c.holderId, type: "SYSTEM", actorName: a.name, message: `Certificate ${number} revoked. Reason: ${reason}` } }); return null;
 }
 /** CRT-03: reissue replaces a revoked certificate with a new number that points back to the old one. */
-export async function reissueCertificate(a: Actor, number: string): Promise<string | { number: string }> {
+async function reissueCertificateImpl(a: Actor, number: string): Promise<string | { number: string }> {
   if (!officer(a)) return "Only academic staff can reissue certificates."; const c = await db.certificate.findUnique({ where: { number } }); if (!c) return "Certificate not found."; if (c.status !== "REVOKED") return "Revoke the certificate before reissuing it.";
   if (await db.certificate.findFirst({ where: { replacesNumber: number } })) return "This certificate was already reissued."; const n = await nextCertNumber();
   await db.certificate.create({ data: { number: n, holderId: c.holderId, programmeId: c.programmeId, kind: c.kind, finalMark: c.finalMark, issuer: c.issuer, issuedBy: a.name, issuedOn: new Date(), replacesNumber: number } }); await db.applicationEvent.create({ data: { applicantId: c.holderId, type: "SYSTEM", actorName: a.name, message: `Certificate ${n} issued to replace ${number}.` } }); return { number: n };
@@ -69,3 +70,8 @@ export async function updateExam(a: Actor, id: string, d: ExamUpdate): Promise<s
     await notifyApplicant(x.applicantId, (s): Msg => ({ template: "exam_update", subject: `${x.body} exam update: ${x.examName}`, text: `Hello ${s.fullName.split(" ")[0]},\n\nYour ${x.body} exam "${x.examName}" is now: ${status.toLowerCase()}.${exam ? ` Date: ${exam.toISOString().slice(0, 10)}.` : ""}\n${SITE.url}/me\n\n${SITE.name}` })); }
   return null;
 }
+
+/* ---------- audit log (SYS-03): the actions above are written to the audit log when they succeed ---------- */
+export const issueCertificate = withAudit(issueCertificateImpl, { action: "certificate.issue", entity: "Certificate", who: (a) => a[0], id: (_a, r) => (r as { number: string }).number, summary: (_a, r) => `Certificate ${(r as { number: string }).number} issued` });
+export const revokeCertificate = withAudit(revokeCertificateImpl, { action: "certificate.revoke", entity: "Certificate", who: (a) => a[0], id: (a) => a[1], summary: (a) => `Certificate revoked: ${String(a[2]).slice(0, 200)}` });
+export const reissueCertificate = withAudit(reissueCertificateImpl, { action: "certificate.reissue", entity: "Certificate", who: (a) => a[0], id: (a) => a[1], summary: (a, r) => `Certificate ${a[1]} reissued as ${(r as { number: string }).number}` });

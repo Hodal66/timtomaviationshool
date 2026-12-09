@@ -1,9 +1,10 @@
 import { db } from "./db";
 import { STAGES } from "./format";
 import { COPY, notifyApplicant } from "./notify";
+import { withAudit } from "./audit";
 
 /** Moves an applicant one stage forward when the SRS rules for that step are met. Returns an error message or null. */
-export async function advanceApplicant(id: string, actor: string): Promise<string | null> {
+async function advanceApplicantImpl(id: string, actor: string): Promise<string | null> {
   const a = await db.applicant.findUnique({ where: { id }, include: { documents: true, invoices: true, programme: { select: { entryRequirements: true } } } });
   if (!a) return "Applicant not found.";
   const i = STAGES.indexOf(a.status as (typeof STAGES)[number]);
@@ -20,3 +21,6 @@ export async function advanceApplicant(id: string, actor: string): Promise<strin
   if (next === "ADMITTED") { const { setTuitionPlan } = await import("./finance"); await setTuitionPlan(id, 1, "System"); } // FIN-01: tuition is invoiced on admission
   return null;
 }
+
+/* ---------- audit log (SYS-03): the actions above are written to the audit log when they succeed ---------- */
+export const advanceApplicant = withAudit(advanceApplicantImpl, { action: "application.advance", entity: "Applicant", who: (a) => a[1], id: (a) => a[0], summary: () => "Application moved to the next stage" });

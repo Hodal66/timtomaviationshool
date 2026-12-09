@@ -860,3 +860,21 @@ model ResourceVersion {
 
   @@unique([resourceId, version])
 }
+
+/// SYS-03: who changed what and when. Written by `audit()` and never edited. Never holds passwords, tokens or bank numbers.
+model AuditLog {
+  id        String   @id @default(cuid())
+  at        DateTime @default(now())
+  actorId   String?
+  actorName String
+  actorRole String?
+  action    String
+  entity    String
+  entityId  String?
+  summary   String
+  detail    Json?
+
+  @@index([at])
+  @@index([entity, entityId])
+  @@index([actorId])
+}

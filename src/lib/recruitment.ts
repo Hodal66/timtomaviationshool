@@ -6,6 +6,7 @@ import { buildDoc } from "./docs";
 import { emailConfigured, sendEmail } from "./notify";
 import { kigaliDate } from "./teaching";
 import { SITE } from "./site";
+import { withAudit } from "./audit";
 
 export const CV_MAX = 4 * 1024 * 1024;
 export const CV_TYPES: Record<string, (b: Uint8Array) => boolean> = {
@@ -83,7 +84,7 @@ export async function offerLetter(id: string): Promise<{ name: string; pdf: Uint
   return { name: `${o.docId}.pdf`, pdf };
 }
 /** Accepting the offer creates the lecturer account and profile and starts the onboarding checklist. */
-export async function hire(a: Actor, id: string, password: string): Promise<string | { userId: string }> {
+async function hireImpl(a: Actor, id: string, password: string): Promise<string | { userId: string }> {
   if (!MANAGERS.includes(a.role)) return "Not allowed."; const j = await db.jobApplication.findUnique({ where: { id }, include: { vacancy: true } }); if (!j) return "Application not found."; if (j.status !== "OFFERED") return "Make an offer first."; const o = j.offer as Offer;
   const r = await createLecturer(a, { name: j.fullName, email: j.email, password, phone: j.phone, subjects: o.subjects.join(", "), rate: String(o.rate), payModel: o.payModel, currency: o.currency, contractStart: o.startDate } as never); if (typeof r === "string") return r;
   await db.jobApplication.update({ where: { id }, data: { status: "HIRED", userId: r.id, onboarding: Object.fromEntries(ONBOARDING.map((x) => [x, null])) as never, history: [...(j.history as Hist[]), h(a.name, "Offer accepted, lecturer account created")] as never, updatedAt: new Date() } }); return { userId: r.id };
@@ -94,3 +95,6 @@ export async function tickOnboarding(a: Actor, id: string, item: string, done: b
   await db.jobApplication.update({ where: { id }, data: { onboarding: ob as never, history: [...(j.history as Hist[]), h(a.name, `${done ? "Done" : "Undone"}: ${item}`)] as never, updatedAt: new Date() } }); return null;
 }
 export const onboardingDone = (ob: unknown) => { const o = (ob ?? {}) as Record<string, unknown>; return ONBOARDING.filter((x) => o[x]).length; };
+
+/* ---------- audit log (SYS-03): the actions above are written to the audit log when they succeed ---------- */
+export const hire = withAudit(hireImpl, { action: "lecturer.hire", entity: "JobApplication", who: (a) => a[0], id: (a) => a[1], summary: () => "Offer accepted: lecturer account created" });

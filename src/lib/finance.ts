@@ -3,6 +3,7 @@ import { COPY, notifyApplicant, type Msg } from "./notify";
 import { advanceApplicant } from "./admissions";
 import { money } from "./format";
 import { SITE } from "./site";
+import { withAudit } from "./audit";
 
 export const CHANNELS = ["MTN_MOMO", "AIRTEL_MONEY", "BANK_OF_KIGALI", "IM_BANK", "EQUITY", "CASH"] as const;
 export const CURRENCIES = ["RWF", "USD", "CDF"] as const;
@@ -28,7 +29,7 @@ export const outstandingOn = (i: InvWithPay) => (i.status === "CANCELLED" ? 0 : 
 export function balanceOf(invoices: InvWithPay[]) { const live = invoices.filter((i) => i.status !== "CANCELLED"); const billed = live.reduce((n, i) => n + i.amountMinor, 0), paid = live.reduce((n, i) => n + Math.min(i.amountMinor, paidOn(i)), 0); return { billed, paid, balance: billed - paid }; }
 
 /** FIN-01/04: creates (or re-creates) the tuition invoices of an applicant as 1 to 3 installments. Refused once any tuition money is recorded. */
-export async function setTuitionPlan(applicantId: string, n: number, actor: string): Promise<string | null> {
+async function setTuitionPlanImpl(applicantId: string, n: number, actor: string): Promise<string | null> {
   const a = await db.applicant.findUnique({ where: { id: applicantId }, include: { programme: true, intake: true, invoices: { where: { kind: "TUITION" }, include: { payments: true } } } });
   if (!a || !a.reference) return "Applicant not found."; const fee = a.programme.feeRwf;
   if (!fee) return "This programme has no tuition fee set.";
@@ -46,7 +47,7 @@ export async function setTuitionPlan(applicantId: string, n: number, actor: stri
 
 export type PayInput = { invoiceId: string; reference: string; channel: string; amountMinor?: number; currency?: string; actor: string };
 /** Finance records money against an invoice. Part payments keep the invoice open; the invoice is paid when the confirmed total covers it. */
-export async function recordPayment(p: PayInput, existingPaymentId?: string): Promise<string | null> {
+async function recordPaymentImpl(p: PayInput, existingPaymentId?: string): Promise<string | null> {
   const reference = p.reference.trim().slice(0, 60); if (!reference) return "Enter the bank or mobile-money transaction reference.";
   if (!CHANNELS.includes(p.channel as "CASH")) return "Choose the payment channel.";
   const inv = await db.invoice.findUnique({ where: { id: p.invoiceId }, include: { payments: true, applicant: true } });
@@ -82,7 +83,7 @@ export async function claimPayment(email: string, invoiceId: string, channel: st
 }
 
 /** FIN-03: matches statement lines "reference,amount" against reported payments. Only exact reference and amount matches are confirmed. */
-export async function matchStatement(text: string, actor: string) {
+async function matchStatementImpl(text: string, actor: string) {
   const out = { matched: 0, amountMismatch: [] as string[], unknown: [] as string[], lines: 0 };
   for (const raw of text.split(/\r?\n/).slice(0, 2000)) {
     const cells = raw.split(/[,;\t]/).map((c) => c.trim().replace(/^"|"$/g, "")); if (cells.length < 2 || !cells[0]) continue;
@@ -105,3 +106,8 @@ export async function sendDueReminders(now = new Date()) {
     await db.invoice.update({ where: { id: i.id }, data: { remindedAt: now } }); }
   return due.length;
 }
+
+/* ---------- audit log (SYS-03): the actions above are written to the audit log when they succeed ---------- */
+export const recordPayment = withAudit(recordPaymentImpl, { action: "payment.record", entity: "Invoice", who: (a) => a[0].actor, id: (a) => a[0].invoiceId, summary: (a) => `Payment ${a[0].reference} recorded (${a[0].channel})`, detail: (a) => ({ reference: a[0].reference, channel: a[0].channel, amountMinor: a[0].amountMinor, currency: a[0].currency }) });
+export const matchStatement = withAudit(matchStatementImpl, { action: "payment.statement", entity: "Statement", who: (a) => a[1], id: () => undefined, summary: (_a, r) => `Statement imported: ${r.matched} matched of ${r.lines} lines` });
+export const setTuitionPlan = withAudit(setTuitionPlanImpl, { action: "payment.plan", entity: "Applicant", who: (a) => a[2], id: (a) => a[0], summary: (a) => `Tuition plan set to ${a[1]} instalment${a[1] === 1 ? "" : "s"}` });

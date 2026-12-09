@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { notifyApplicant, type Msg } from "./notify";
 import { SITE } from "./site";
+import { withAudit } from "./audit";
 
 /* ---------- ASM-01: grading schemes ---------- */
 export type Scheme = { components: { name: string; weight: number }[]; passMark: number };
@@ -38,7 +39,7 @@ export async function createAssessment(a: Actor, d: { groupId: string; title: st
 }
 export type GradeInput = { applicantId: string; score: string | number | null; feedback?: string };
 /** Saves marks while the assessment is a draft. An empty score removes the mark. Scores outside 0..max are refused and nothing is saved. */
-export async function saveGrades(a: Actor, assessmentId: string, rows: GradeInput[]): Promise<string | { saved: number }> {
+async function saveGradesImpl(a: Actor, assessmentId: string, rows: GradeInput[]): Promise<string | { saved: number }> {
   const x = await db.assessment.findUnique({ where: { id: assessmentId } }); if (!x) return "Assessment not found."; if (!(await canTeachGroup(a, x.groupId))) return "You do not teach this class group.";
   if (x.status !== "DRAFT") return "Marks can only be changed while the assessment is a draft. After publication, changes go through an appeal.";
   const ids = new Set((await db.applicant.findMany({ where: { classGroupId: x.groupId, status: "ENROLLED" }, select: { id: true } })).map((s) => s.id)); const clean: { applicantId: string; score: number | null; feedback: string | null }[] = [];
@@ -48,7 +49,7 @@ export async function saveGrades(a: Actor, assessmentId: string, rows: GradeInpu
 }
 export type Step = "submit" | "return" | "approve" | "publish";
 /** DRAFT -> SUBMITTED (lecturer) -> APPROVED (moderator, not the person who entered the marks) -> PUBLISHED (moderator). "return" sends it back to draft with a note. */
-export async function moveAssessment(a: Actor, assessmentId: string, step: Step, note?: string): Promise<string | null> {
+async function moveAssessmentImpl(a: Actor, assessmentId: string, step: Step, note?: string): Promise<string | null> {
   const x = await db.assessment.findUnique({ where: { id: assessmentId }, include: { _count: { select: { grades: true } }, group: { include: { programme: true } } } }); if (!x) return "Assessment not found.";
   if (step === "submit") { if (!(await canTeachGroup(a, x.groupId))) return "You do not teach this class group."; if (x.status !== "DRAFT") return "Only a draft can be submitted."; if (!x._count.grades) return "Enter at least one mark before submitting.";
     await db.assessment.update({ where: { id: x.id }, data: { status: "SUBMITTED", submittedBy: a.name, reviewNote: null } }); return null; }
@@ -70,7 +71,7 @@ export async function lodgeAppeal(applicantId: string, gradeId: string, reasonRa
   await db.appeal.create({ data: { gradeId, applicantId, reason, oldScore: g.score } }); return null;
 }
 /** Upholding an appeal sets the new score (the only way a published mark changes) and records who decided and why. */
-export async function decideAppeal(a: Actor, appealId: string, uphold: boolean, newScoreRaw: string | number | null, noteRaw: string): Promise<string | null> {
+async function decideAppealImpl(a: Actor, appealId: string, uphold: boolean, newScoreRaw: string | number | null, noteRaw: string): Promise<string | null> {
   if (!moderator(a)) return "Only academic staff can decide appeals."; const ap = await db.appeal.findUnique({ where: { id: appealId }, include: { grade: { include: { assessment: true } } } }); if (!ap) return "Appeal not found."; if (ap.status !== "PENDING") return "This appeal was already decided.";
   const note = (noteRaw ?? "").trim().slice(0, 400); if (!note) return "Write the reason for the decision."; const ns = Number(newScoreRaw);
   if (uphold && (newScoreRaw === null || newScoreRaw === "" || !Number.isFinite(ns) || ns < 0 || ns > ap.grade.assessment.maxScore)) return `Enter the corrected score, between 0 and ${ap.grade.assessment.maxScore}.`;
@@ -88,3 +89,8 @@ export async function resultsFor(applicantId: string) {
   const result = computeResult(scheme, rows.map((r) => ({ component: r.component, maxScore: r.maxScore, score: r.grade?.score ?? null })));
   return { scheme, rows, result, parts_text: result.parts.map((p) => `${p.name} (${p.weight}%): ${p.pct === null ? "no result yet" : p.pct + "%"}`).join(". ") + "." };
 }
+
+/* ---------- audit log (SYS-03): the actions above are written to the audit log when they succeed ---------- */
+export const saveGrades = withAudit(saveGradesImpl, { action: "grade.save", entity: "Assessment", who: (a) => a[0], id: (a) => a[1], summary: (_a, r) => `Marks saved for ${(r as { saved: number }).saved} students` });
+export const moveAssessment = withAudit(moveAssessmentImpl, { action: "assessment.step", entity: "Assessment", who: (a) => a[0], id: (a) => a[1], summary: (a) => `Assessment step: ${a[2]}${a[3] ? " (" + String(a[3]).slice(0, 120) + ")" : ""}` });
+export const decideAppeal = withAudit(decideAppealImpl, { action: "appeal.decide", entity: "Appeal", who: (a) => a[0], id: (a) => a[1], summary: (a) => `Appeal ${a[2] ? "upheld, new score " + a[3] : "not upheld"}` });
