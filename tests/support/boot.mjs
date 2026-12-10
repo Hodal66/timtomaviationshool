@@ -5,7 +5,7 @@ import { startSmtpSink } from "./smtp-sink.mjs";
 
 const url = process.env.DATABASE_URL ?? "";
 if (!/(\/tas_qa|_test|_qa)(\?|$)/.test(url)) { console.error("Refusing to run against a database not named like a test database."); process.exit(1); }
-const env = { ...process.env, SEED_DEMO: "1", RATE_LIMIT_SCALE: "50", AUTH_SECRET: process.env.AUTH_SECRET ?? "qa-only-secret-not-for-production-0123456789abcdef", DATABASE_URL_UNPOOLED: process.env.DATABASE_URL_UNPOOLED ?? url, ADMIN_EMAIL: "admin@test.local", ADMIN_PASSWORD: "localtest-123", SMTP_HOST: "127.0.0.1", SMTP_PORT: "2526", SMTP_SECURE: "false", SMTP_PASS: "qa-test", NEXT_PUBLIC_SITE_URL: `http://localhost:${process.env.QA_PORT ?? 3100}` };
+const env = { ...process.env, SEED_DEMO: "1", CRON_SECRET: "qa-cron-secret-0123456789", RATE_LIMIT_SCALE: "50", AUTH_SECRET: process.env.AUTH_SECRET ?? "qa-only-secret-not-for-production-0123456789abcdef", DATABASE_URL_UNPOOLED: process.env.DATABASE_URL_UNPOOLED ?? url, ADMIN_EMAIL: "admin@test.local", ADMIN_PASSWORD: "localtest-123", SMTP_HOST: "127.0.0.1", SMTP_PORT: "2526", SMTP_SECURE: "false", SMTP_PASS: "qa-test", NEXT_PUBLIC_SITE_URL: `http://localhost:${process.env.QA_PORT ?? 3100}` };
 execSync(`psql "${url.split("?")[0]}" -q -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;"`, { stdio: "inherit", env });
 execSync("npx prisma migrate deploy", { stdio: "ignore", env });
 execSync("npx prisma db seed", { stdio: "ignore", env });
