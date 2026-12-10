@@ -12,7 +12,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const rows = await listAudit({ ...sp, take: 1000 });
   const cols: Col[] = [{ key: "at", label: t("When"), sortable: true }, { key: "actor", label: t("Who"), sortable: true, filter: true }, { key: "role", label: t("Role"), filter: true }, { key: "entity", label: t("Record type"), filter: true }, { key: "action", label: t("Action"), filter: true }, { key: "summary", label: t("What changed") }, { key: "id", label: t("Record"), hidden: true }];
   const data: Row[] = rows.map((r) => ({ id: r.id, v: { at: r.at.toISOString().slice(0, 16).replace("T", " "), actor: r.actorName, role: r.actorRole ?? "", entity: r.entity, action: r.action, summary: r.summary, id: r.entityId ?? "" } }));
-  const ENT = ["Template", "Assessment", "Appeal", "Certificate", "Lecturer", "ProfileChange", "User", "PaymentClaim", "Invoice", "Payment", "Statement", "ExchangeRate", "Applicant", "JobApplication"];
+  const ENT = ["Import", "Template", "Assessment", "Appeal", "Certificate", "Lecturer", "ProfileChange", "User", "PaymentClaim", "Invoice", "Payment", "Statement", "ExchangeRate", "Applicant", "JobApplication"];
   return (<><div className="top"><div><h1>{t("Audit log")}</h1><p>{t("Every change to marks, payments, certificates, pay and accounts: who made it and when. Entries cannot be edited or deleted here.")}</p></div></div>
     <form className="panel" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end", marginBottom: 16 }} id="audit-filter">
       <label>{t("Search")}<br /><input name="q" defaultValue={sp.q} /></label><label>{t("Who")}<br /><input name="actor" defaultValue={sp.actor} /></label>

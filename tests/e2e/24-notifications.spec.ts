@@ -28,9 +28,9 @@ test.describe.serial("Notifications (NTF)", () => {
     await signIn(page.request, other); const j = await (await page.request.get("/api/me/notifications")).json(); expect(j.items).toEqual([]); expect(JSON.stringify(j)).not.toContain("Payment received QA");
   });
   test("NTF staff view: delivery statistics, and a failed email can be retried", async ({ page }) => {
-    const n = await db.notification.create({ data: { applicantId: id, channel: "EMAIL", template: "paid", to: student, subject: "Failed email QA", body: "x", status: "FAILED", error: "Connection refused", attempts: 1, category: "PAYMENT" } });
+    const subj = "Failed email QA " + Date.now(); const n = await db.notification.create({ data: { applicantId: id, channel: "EMAIL", template: "paid", to: student, subject: subj, body: "x", status: "FAILED", error: "Connection refused", attempts: 1, category: "PAYMENT" } });
     await loginStaff(page, await staff("ADMISSIONS")); await page.goto("/messages"); await expect(page.locator("#delivery-stats")).toContainText("In the app"); await expect(page.locator('#delivery-stats [data-channel="EMAIL"]')).toBeVisible();
-    const row = page.locator("tr", { hasText: "Failed email QA" }); await expect(row).toContainText("Tried 1 of 3"); await expect(row).toContainText("Connection refused"); await row.getByRole("button", { name: "Retry now" }).click();
-    await expect(page.locator("tr", { hasText: "Failed email QA" })).toBeVisible(); expect((await db.notification.findUniqueOrThrow({ where: { id: n.id } })).attempts).toBe(1); // email is not configured in the test run, so nothing was attempted
+    const row = page.locator("tr", { hasText: subj }); await expect(row).toContainText("Tried 1 of 3"); await expect(row).toContainText("Connection refused"); await row.getByRole("button", { name: "Retry now" }).click();
+    await expect(page.locator("tr", { hasText: subj })).toBeVisible(); expect((await db.notification.findUniqueOrThrow({ where: { id: n.id } })).attempts).toBe(1); // email is not configured in the test run, so nothing was attempted
   });
 });

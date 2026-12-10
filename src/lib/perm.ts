@@ -10,6 +10,8 @@ export const can = {
   finance: (r: Role) => ["ADMIN", "FINANCE"].includes(r),
   /** SYS-04: wording of messages and the admission letter is school-wide, so only the Administrator and Academic Head change it. */
   templates: (r: Role) => ["ADMIN", "ACADEMIC"].includes(r),
+  /** SYS-05: bulk import writes many records at once, so only the Administrator may run it. */
+  dataImport: (r: Role) => r === "ADMIN",
   /** MON: system health and job logs are for the Administrator. */
   monitoring: (r: Role) => r === "ADMIN",
   /** SYS-03: the audit log shows who changed money, grades, certificates and accounts. */
