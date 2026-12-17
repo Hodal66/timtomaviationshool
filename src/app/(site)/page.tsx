@@ -27,7 +27,7 @@ const STEPS = [
 
 export default async function Home() {
   const media = cloudinaryReady() ? await listMedia().catch(() => []) : [];
-  const { courses } = await getCatalogue();
+  const { courses, areas } = await getCatalogue();
   const picks = featured(courses, 6);
   return (<>
     <Track />
@@ -41,6 +41,15 @@ export default async function Home() {
           <Reveal className="fade"><span className="eyebrow">Timtom Aviation School</span></Reveal>
           <Reveal delay={80}><h1 id="hero-h">Your Journey Into the <span className="hl">World of Aviation</span> Starts Here.</h1></Reveal>
           <Reveal delay={160}><p className="lead">Build your future through professional aviation, airport operations, travel, tourism, and industry-focused training at Timtom Aviation School.</p></Reveal>
+          <Reveal delay={200} className="hsearch">
+            <form action="/courses" method="get" role="search" aria-label="Search programmes">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.3-4.3" /></svg>
+              <label className="sr" htmlFor="hq">Search programmes</label>
+              <input id="hq" name="q" type="search" placeholder="Search programmes, for example cabin crew" autoComplete="off" />
+              <button className="btn cta" type="submit">Search</button>
+            </form>
+            {areas.length > 0 && <p className="pop"><span>Popular:</span>{areas.slice(0, 4).map((a) => <a key={a.id} href={`/courses?area=${encodeURIComponent(a.id)}`}>{a.label}</a>)}</p>}
+          </Reveal>
           <Reveal delay={240} className="acts"><a className="btn pri" href="/courses">Explore Courses</a><a className="btn cta" href="/apply">Apply Now</a></Reveal>
         </div>
         <Reveal delay={200} className="vis">
@@ -51,6 +60,18 @@ export default async function Home() {
         </Reveal>
       </div>
     </section>
+
+    <section className="statbar" aria-label="At a glance"><div className="wrap"><dl>
+      <div><dt>Programmes</dt><dd>{courses.length}</dd></div>
+      <div><dt>Subject areas</dt><dd>{areas.length}</dd></div>
+      <div><dt>Branches</dt><dd>{SITE.branches.length}</dd></div>
+      <div><dt>Intakes a year</dt><dd>4</dd></div>
+    </dl></div></section>
+
+    {areas.length > 0 && <section className="sx tight" aria-labelledby="sub-h"><div className="wrap">
+      <Reveal className="shead"><span className="eyebrow">Browse by subject</span><h2 id="sub-h">What do you want to study?</h2></Reveal>
+      <ul className="tiles">{areas.map((a, i) => <Reveal as="li" key={a.id} delay={(i % 4) * 70}><a href={`/courses?area=${encodeURIComponent(a.id)}`}><b>{a.label}</b><span>{a.count === 1 ? "1 programme" : `${a.count} programmes`}</span><i aria-hidden="true">→</i></a></Reveal>)}</ul>
+    </div></section>}
 
     <section className="sx" aria-labelledby="prog-h"><div className="wrap">
       <Reveal className="shead"><span className="eyebrow">Programmes</span><h2 id="prog-h">Discover our programmes</h2><p className="lead">Industry-focused training across aviation, airports, travel, tourism and ICT.</p></Reveal>

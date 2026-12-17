@@ -23,7 +23,7 @@ export function SiteNav({ items }: { items: Item[] }) {
     <header className={`hd${solid || open ? " solid" : ""}`}><div className="wrap">
       <a href="/" className="logo" aria-label="Timtom Aviation School, home"><img src="/images/site/logo.png" alt="Timtom Aviation School" width={156} height={54} /></a>
       <nav aria-label="Main"><ul>{items.map((i) => <li key={i.href}><a href={i.href} aria-current={active(path, i.href) ? "page" : undefined}>{i.label}</a></li>)}</ul></nav>
-      <div className="tools"><LangMenu /><ThemeMenu /></div><a className="acct" href="/me">My account</a>
+      <a className="srch" href="/courses#cq" aria-label="Search programmes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.3-4.3" /></svg></a><div className="tools"><LangMenu /><ThemeMenu /></div><a className="acct" href="/me">My account</a>
       <a className="btn cta sm" href="/apply">Apply Now</a>
       <button className="burger" aria-expanded={open} aria-controls="drawer" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}><i /></button>
     </div></header>

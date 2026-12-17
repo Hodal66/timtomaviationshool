@@ -101,3 +101,13 @@ select,input{max-width:100%}.panel{min-width:0}.dt-bar select{max-width:240px}fo
 .idcard-q{display:grid;place-items:center;padding:0 16px 16px}.idcard-q svg{width:150px;height:150px}
 @media print{.ds-side,.ds-top,.tabs,.hero,.kpis,.totop,.toast{display:none!important}.ds{display:block}}
 textarea{width:100%}
+
+/* Grouped sidebar and quick jump */
+.ds-gt{margin:14px 10px 4px;font:600 10.5px Inter;letter-spacing:.1em;text-transform:uppercase;color:rgba(201,214,234,.55)}.ds-grp:first-child .ds-gt{margin-top:4px}
+.ds[data-collapsed=true] .ds-gt{height:1px;margin:10px 14px;padding:0;overflow:hidden;background:rgba(255,255,255,.14);font-size:0}
+.cmd-open{display:inline-flex;align-items:center;gap:8px;color:var(--muted)}.cmd-open kbd{font:600 11px Inter;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--surface2)}
+.cmd-back{position:fixed;inset:0;z-index:100;background:rgba(5,15,30,.55);display:grid;justify-items:center;align-content:start;padding:12vh 14px 0}
+.cmd{width:min(560px,100%);background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.35);overflow:hidden}
+.cmd-in{display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line);color:var(--muted)}.cmd-in input{flex:1;border:0;background:none;min-height:54px;font-size:16px;color:var(--fg);padding:0}.cmd-in input:focus{outline:none}
+.cmd ul{list-style:none;margin:0;padding:6px;max-height:min(50vh,380px);overflow:auto}.cmd li a{display:flex;gap:12px;align-items:center;padding:11px 12px;border-radius:10px;color:var(--fg);text-decoration:none}.cmd li a.on{background:var(--blue-soft);color:var(--blue)}.cmd .none{padding:16px;color:var(--muted);text-align:center}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:20px}.qa a{display:flex;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg);text-decoration:none;font-weight:600;box-shadow:var(--sh);transition:transform .15s,border-color .15s}.qa a:hover{transform:translateY(-2px);border-color:var(--blue)}.qa svg{color:var(--blue);flex:none}

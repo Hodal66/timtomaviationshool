@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { can } from "@/lib/perm";
+import { Icon } from "@/components/dash/icons";
 import { label } from "@/lib/format";
 import { ENQUIRY } from "@/lib/leads";
 import { emailConfigured } from "@/lib/notify";
@@ -9,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 /** Staff home. Every number links to the screen where the work is done, and comes from the same tables the website writes to. */
 export default async function Dashboard() {
-  const since = new Date(Date.now() - 864e5); const { t } = await getT(); const me = await getSession(); const b = await branchScope(me);
+  const since = new Date(Date.now() - 864e5); const { t } = await getT(); const me = await getSession(); const b = await branchScope(me); const role = me!.role;
   const [byStatus, last14] = await Promise.all([db.applicant.groupBy({ by: ["status"], where: bw(b), _count: true }), db.applicant.findMany({ where: { createdAt: { gte: new Date(Date.now() - 14 * 864e5) }, ...bw(b) }, select: { createdAt: true } })]);
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10); return { d, n: last14.filter((x) => x.createdAt.toISOString().slice(0, 10) === d).length }; }); const max = Math.max(1, ...days.map((x) => x.n)); const total = byStatus.reduce((n, x) => n + x._count, 0) || 1;
   const [newApps, toVerify, unpaid, enquiries, admitted, today, recent, recentEnq, courses, waQueue] = await Promise.all([
@@ -26,6 +28,13 @@ export default async function Dashboard() {
   ]);
   const K = (href: string, title: string, v: string | number, sub: string) => <a href={href} className="kpi" style={{ textDecoration: "none", color: "inherit" }}><span>{t(title)}</span><b>{v}</b><small style={{ color: "var(--muted)" }}>{sub}</small></a>;
   return (<><div className="hero"><h1>{t("Welcome back, {name}", { name: (me?.name ?? "").split(" ")[0] })}</h1><p>{t("What needs attention. Everything here is live from the website and the admissions, finance and course records.")}</p></div>
+    <nav className="qa" aria-label={t("Quick actions")}>
+      {can.viewApplicants(role) && <a href="/admissions"><Icon n="users" size={18} />{t("Admissions")}</a>}
+      {can.enquiries(role) && <a href="/enquiries"><Icon n="mail" size={18} />{t("Enquiries")}</a>}
+      {can.viewApplicants(role) && <a href="/payments"><Icon n="card" size={18} />{t("Payments")}</a>}
+      {can.editContent(role) && <a href="/admin/courses"><Icon n="book" size={18} />{t("Courses")}</a>}
+      <a href="/" target="_blank" rel="noopener"><Icon n="eye" size={18} />{t("View the website")}</a>
+    </nav>
     <div className="kpis">
       {K("/admissions", "New applications", newApps, `${today} in the last 24 hours`)}
       {K("/admissions", "Documents to verify", toVerify, "Received, not yet verified")}
