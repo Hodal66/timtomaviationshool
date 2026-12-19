@@ -1205,5 +1205,14 @@ const d: Dict = {
   "Shortest first": "Fupi kwanza",
   "Longest first": "Ndefu kwanza",
   "Erase text": "Futa maandishi",
+  "Written by AI. Check every detail before you use it. It has not been sent.": "Imeandikwa na AI. Hakiki kila undani kabla ya kuitumia. Haijatumwa.",
+  "Copied": "Imenakiliwa",
+  "Copy": "Nakili",
+  "Draft reply": "Rasimu ya jibu",
+  "Writing...": "Inaandika...",
+  "Draft a reply with AI": "Andika rasimu ya jibu kwa AI",
+  "Summary of the last 30 days": "Muhtasari wa siku 30 zilizopita",
+  "Write a summary with AI": "Andika muhtasari kwa AI",
+  "Summary": "Muhtasari",
 };
 export default d;

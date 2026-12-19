@@ -576,4 +576,13 @@ C=[(f"{m[0]} {{y}}",f"{m[1]} {{y}}",f"{m[2]} {{y}}",f"{m[3]} {{y}}") for m in M]
 ('Shortest first','Les plus courts d’abord','Ibigufi mbere','Fupi kwanza'),
 ('Longest first','Les plus longs d’abord','Ibirekire mbere','Ndefu kwanza'),
 ('Erase text','Effacer le texte','Siba inyandiko','Futa maandishi'),
+('Written by AI. Check every detail before you use it. It has not been sent.','Rédigé par l’IA. Vérifiez chaque détail avant de l’utiliser. Il n’a pas été envoyé.','Byanditswe na AI. Genzura buri kantu mbere yo kubikoresha. Ntibyoherejwe.','Imeandikwa na AI. Hakiki kila undani kabla ya kuitumia. Haijatumwa.'),
+('Copied','Copié','Byakoporowe','Imenakiliwa'),
+('Copy','Copier','Koporora','Nakili'),
+('Draft reply','Brouillon de réponse','Igisubizo cy’ibanze','Rasimu ya jibu'),
+('Writing...','Rédaction...','Birimo kwandikwa...','Inaandika...'),
+('Draft a reply with AI','Rédiger un brouillon avec l’IA','Andika igisubizo cy’ibanze na AI','Andika rasimu ya jibu kwa AI'),
+('Summary of the last 30 days','Résumé des 30 derniers jours','Incamake y’iminsi 30 ishize','Muhtasari wa siku 30 zilizopita'),
+('Write a summary with AI','Rédiger un résumé avec l’IA','Andika incamake na AI','Andika muhtasari kwa AI'),
+('Summary','Résumé','Incamake','Muhtasari'),
 ]

@@ -1,13 +1,16 @@
 import "../site.css";
 import { SiteNav } from "@/components/SiteNav";
 import { NAV, SITE } from "@/lib/site";
+import { featureOn } from "@/lib/ai";
+import { AdvisorWidget } from "@/components/AdvisorWidget";
 
-export default function Site({ children }: { children: React.ReactNode }) {
+export default async function Site({ children }: { children: React.ReactNode }) {
   return (<div className="site">
     <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
     <a className="skip" href="#main">Skip to content</a>
     <SiteNav items={NAV} />
     <main id="main">{children}</main>
+    {featureOn("advisor") && <AdvisorWidget />}
     <footer className="ft2">
       <div className="wrap cols">
         <div><img className="fl" src="/images/site/logo.png" alt="Timtom Aviation School" width={150} height={52} loading="lazy" />

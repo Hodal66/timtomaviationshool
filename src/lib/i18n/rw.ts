@@ -1204,5 +1204,14 @@ const d: Dict = {
   "Shortest first": "Ibigufi mbere",
   "Longest first": "Ibirekire mbere",
   "Erase text": "Siba inyandiko",
+  "Written by AI. Check every detail before you use it. It has not been sent.": "Byanditswe na AI. Genzura buri kantu mbere yo kubikoresha. Ntibyoherejwe.",
+  "Copied": "Byakoporowe",
+  "Copy": "Koporora",
+  "Draft reply": "Igisubizo cy’ibanze",
+  "Writing...": "Birimo kwandikwa...",
+  "Draft a reply with AI": "Andika igisubizo cy’ibanze na AI",
+  "Summary of the last 30 days": "Incamake y’iminsi 30 ishize",
+  "Write a summary with AI": "Andika incamake na AI",
+  "Summary": "Incamake",
 };
 export default d;

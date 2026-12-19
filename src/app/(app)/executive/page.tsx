@@ -4,6 +4,8 @@ import { can } from "@/lib/perm";
 import { redirect } from "next/navigation";
 import { label } from "@/lib/format";
 import { ENQUIRY } from "@/lib/leads";
+import { featureOn } from "@/lib/ai";
+import { ExecSummary } from "@/components/AiDraft";
 import { bw, viaApplicant, viaHolder, branchScope, mayUseApplicant } from "@/lib/scope";
 export const dynamic = "force-dynamic";
 
@@ -48,6 +50,7 @@ export default async function Executive({ searchParams }: { searchParams: Promis
     <form className="panel" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16, alignItems: "center" }}>
       <label htmlFor="from">From</label><input id="from" type="date" name="from" defaultValue={from.toISOString().slice(0, 10)} /><label htmlFor="to">To</label><input id="to" type="date" name="to" defaultValue={to.toISOString().slice(0, 10)} />
       <button type="submit">Apply</button><a href={`/api/export?what=applications&${qs}`}>Export applications (CSV)</a><a href={`/api/export?what=campaigns&${qs}`}>Export campaigns (CSV)</a></form>
+    {featureOn("exec_summary") && <ExecSummary />}
     <div className="kpis">
       {K("Website page views", views)}{K("Course page views", courseViews)}{K("Apply Now clicks", clicks)}{K("New enquiries", enquiries)}{K("New applications", applications, `Click to application: ${pct(applications, clicks)}`)}
       {K("Awaiting review", n("SUBMITTED"))}{K("Admitted", n("ADMITTED"))}{K("Enrolled", n("ENROLLED"))}

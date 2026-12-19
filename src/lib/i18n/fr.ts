@@ -1169,5 +1169,14 @@ const d: Dict = {
   "Shortest first": "Les plus courts d’abord",
   "Longest first": "Les plus longs d’abord",
   "Erase text": "Effacer le texte",
+  "Written by AI. Check every detail before you use it. It has not been sent.": "Rédigé par l’IA. Vérifiez chaque détail avant de l’utiliser. Il n’a pas été envoyé.",
+  "Copied": "Copié",
+  "Copy": "Copier",
+  "Draft reply": "Brouillon de réponse",
+  "Writing...": "Rédaction...",
+  "Draft a reply with AI": "Rédiger un brouillon avec l’IA",
+  "Summary of the last 30 days": "Résumé des 30 derniers jours",
+  "Write a summary with AI": "Rédiger un résumé avec l’IA",
+  "Summary": "Résumé",
 };
 export default d;

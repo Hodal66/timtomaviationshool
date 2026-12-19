@@ -2,6 +2,7 @@
 import { execSync, spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { startSmtpSink } from "./smtp-sink.mjs";
+import { startAiSink } from "./ai-sink.mjs";
 
 const url = process.env.DATABASE_URL ?? "";
 if (!/(\/tas_qa|_test|_qa)(\?|$)/.test(url)) { console.error("Refusing to run against a database not named like a test database."); process.exit(1); }
@@ -12,6 +13,9 @@ execSync("npx prisma db seed", { stdio: "ignore", env });
 /* Synchronous on purpose: the build below must not see cached catalogue data from an earlier run (it would pre-render stale pages). */
 for (const p of ["tests/.tmp/state.json", "qa/evidence/axe-results.jsonl", ".next/cache"]) rmSync(p, { recursive: true, force: true });
 startSmtpSink(2526, "tests/.tmp/mail.jsonl");
+/* AI features run against a local stand-in for the API: no real key, no cost. */
+startAiSink(3199, "tests/.tmp/ai-last.json");
+Object.assign(env, { AI_ENABLED: "1", ANTHROPIC_API_KEY: "qa-fake-key", ANTHROPIC_BASE_URL: "http://127.0.0.1:3199" });
 execSync("npx next build", { stdio: "ignore", env });
 const srv = spawn("npx", ["next", "start", "-p", String(process.env.QA_PORT ?? 3100)], { stdio: "inherit", env });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { srv.kill(); process.exit(0); });
