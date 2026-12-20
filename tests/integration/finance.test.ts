@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { db, uniquePhone } from "./db";
-import { setTuitionPlan, recordPayment, claimPayment, matchStatement, sendDueReminders, balanceOf } from "@/lib/finance";
+import { setTuitionPlan, recordPayment, claimPayment, matchStatement, sendDueReminders, balanceOf, debtorAgeing } from "@/lib/finance";
 import { advanceApplicant } from "@/lib/admissions";
 
 let n = 0; const ref = () => `TAS-FIN-${Date.now().toString(36).toUpperCase()}${n++}`; const txn = () => `TX${Date.now()}${n++}`;
@@ -46,5 +46,19 @@ describe("finance with the database", () => {
     const a = await admitted(60000); await setTuitionPlan(a.id, 2, "QA"); const i = await invs(a.id); await db.invoice.update({ where: { id: i[0].id }, data: { dueOn: new Date(Date.now() - 864e5) } }); await db.invoice.update({ where: { id: i[1].id }, data: { dueOn: new Date(Date.now() + 40 * 864e5) } });
     await sendDueReminders(); const x = await invs(a.id); expect(x[0].remindedAt).not.toBeNull(); expect(x[1].remindedAt).toBeNull(); const first = x[0].remindedAt!.getTime(); await sendDueReminders(); expect((await invs(a.id))[0].remindedAt!.getTime()).toBe(first);
     expect(await db.notification.count({ where: { applicantId: a.id, template: "invoice_overdue" } })).toBeGreaterThanOrEqual(1);
+  });
+  it("a reused transaction reference leaves an alert in the audit log (FIN-09)", async () => {
+    const a = await admitted(100000); await setTuitionPlan(a.id, 1, "QA"); const [i] = await invs(a.id); const t = txn();
+    expect(await recordPayment({ invoiceId: i.id, reference: t, channel: "EQUITY", amountMinor: 1000, actor: "Fin" })).toBeNull();
+    expect(await recordPayment({ invoiceId: i.id, reference: t, channel: "EQUITY", amountMinor: 1000, actor: "Fin" })).toMatch(/already recorded/);
+    expect(await claimPayment(a.email!, i.id, "MTN_MOMO", t, 1000)).toMatch(/already used/);
+    const logs = await db.auditLog.findMany({ where: { action: "payment.duplicate_reference", entityId: i.id } }); expect(logs).toHaveLength(2); expect(logs[0].summary).toContain(t);
+  });
+  it("debtor ageing groups overdue balances by how late they are and respects the branch filter (FIN-08)", async () => {
+    const a = await admitted(100000); await setTuitionPlan(a.id, 1, "QA"); const [i] = await invs(a.id); const day = 864e5; const now = new Date();
+    const at = async (d: number) => { await db.invoice.update({ where: { id: i.id }, data: { dueOn: new Date(now.getTime() - d * day) } }); const r = await debtorAgeing({ applicantId: a.id }, now); return r; };
+    expect((await at(-5)).notYetDue.count).toBe(1);
+    for (const [d, b] of [[10, "0-30"], [45, "31-60"], [75, "61-90"], [200, "90+"]] as const) { const r = await at(d); expect(r.rows).toHaveLength(1); expect([r.rows[0].bucket, r.rows[0].outstanding]).toEqual([b, 100000]); expect(r.totals[b].count).toBe(1); }
+    await recordPayment({ invoiceId: i.id, reference: txn(), channel: "CASH", actor: "Fin" }); expect((await debtorAgeing({ applicantId: a.id }, now)).rows).toHaveLength(0);
   });
 });

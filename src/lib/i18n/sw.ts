@@ -1214,5 +1214,17 @@ const d: Dict = {
   "Summary of the last 30 days": "Muhtasari wa siku 30 zilizopita",
   "Write a summary with AI": "Andika muhtasari kwa AI",
   "Summary": "Muhtasari",
+  "Debtor ageing": "Madeni yaliyochelewa",
+  "1 to 30 days": "Siku 1 hadi 30",
+  "31 to 60 days": "Siku 31 hadi 60",
+  "61 to 90 days": "Siku 61 hadi 90",
+  "Over 90 days": "Zaidi ya siku 90",
+  "Not yet due": "Bado hazijafika",
+  "Due on": "Tarehe ya mwisho",
+  "Days late": "Siku za kuchelewa",
+  "Outstanding (RWF)": "Salio (RWF)",
+  "No overdue invoices.": "Hakuna ankara zilizochelewa.",
+  "Reused payment references": "Namba za malipo zilizotumika tena",
+  "Someone tried to record a transaction reference that was already used. Check these for fraud or a data entry mistake.": "Mtu alijaribu kuandika namba ya muamala iliyokwisha tumika. Angalia kama ni udanganyifu au kosa la kuingiza.",
 };
 export default d;

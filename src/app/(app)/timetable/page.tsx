@@ -60,7 +60,7 @@ export default async function Timetable({ searchParams }: { searchParams: Promis
   const { g, e } = await searchParams; const me = await getSession(); if (!me) redirect("/login"); const { t } = await getT(); const canEdit = EDIT.includes(me.role);
   const groups = await db.classGroup.findMany({ where: me.role === "LECTURER" ? { slots: { some: { lecturerId: me.uid } } } : {}, orderBy: { name: "asc" }, include: { _count: { select: { students: true, slots: true } } } });
   const group = groups.find((x) => x.id === g) ?? groups[0];
-  if (!group) return <div className="panel empty">{t("No class groups yet. A group is created automatically when the first student is enrolled.")}</div>;
+  if (!group) return <><div className="top"><div><h1>{t("Timetable")}</h1></div></div><div className="panel empty">{t("No class groups yet. A group is created automatically when the first student is enrolled.")}</div></>;
   const days = group.session === "WEEKEND" ? [6, 7] : [1, 2, 3, 4, 5];
   const [slots, rooms, lecturers] = await Promise.all([
     db.timetableSlot.findMany({ where: { groupId: group.id }, include: { room: true, lecturer: true }, orderBy: [{ dayOfWeek: "asc" }, { startMin: "asc" }] }),

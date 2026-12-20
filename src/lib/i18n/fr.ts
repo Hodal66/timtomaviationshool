@@ -1178,5 +1178,17 @@ const d: Dict = {
   "Summary of the last 30 days": "Résumé des 30 derniers jours",
   "Write a summary with AI": "Rédiger un résumé avec l’IA",
   "Summary": "Résumé",
+  "Debtor ageing": "Créances en retard",
+  "1 to 30 days": "1 à 30 jours",
+  "31 to 60 days": "31 à 60 jours",
+  "61 to 90 days": "61 à 90 jours",
+  "Over 90 days": "Plus de 90 jours",
+  "Not yet due": "Pas encore échu",
+  "Due on": "Échéance",
+  "Days late": "Jours de retard",
+  "Outstanding (RWF)": "Solde dû (RWF)",
+  "No overdue invoices.": "Aucune facture en retard.",
+  "Reused payment references": "Références de paiement réutilisées",
+  "Someone tried to record a transaction reference that was already used. Check these for fraud or a data entry mistake.": "Quelqu’un a tenté d’enregistrer une référence déjà utilisée. Vérifiez s’il s’agit d’une fraude ou d’une erreur de saisie.",
 };
 export default d;

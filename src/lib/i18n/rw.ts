@@ -1213,5 +1213,17 @@ const d: Dict = {
   "Summary of the last 30 days": "Incamake y’iminsi 30 ishize",
   "Write a summary with AI": "Andika incamake na AI",
   "Summary": "Incamake",
+  "Debtor ageing": "Imyenda irenze igihe",
+  "1 to 30 days": "Iminsi 1 kugeza 30",
+  "31 to 60 days": "Iminsi 31 kugeza 60",
+  "61 to 90 days": "Iminsi 61 kugeza 90",
+  "Over 90 days": "Irenga iminsi 90",
+  "Not yet due": "Ntibirageza igihe",
+  "Due on": "Itariki ntarengwa",
+  "Days late": "Iminsi y’ubukererwe",
+  "Outstanding (RWF)": "Asigaye (RWF)",
+  "No overdue invoices.": "Nta fagitire zirenze igihe.",
+  "Reused payment references": "Nimero z’ubwishyu zongeye gukoreshwa",
+  "Someone tried to record a transaction reference that was already used. Check these for fraud or a data entry mistake.": "Hari uwagerageje kwandika nimero y’ubwishyu yari yarakoreshejwe. Reba niba ari uburiganya cyangwa ikosa ryo kwandika.",
 };
 export default d;
