@@ -9,7 +9,8 @@ export const dynamicParams = true;
 /** Nothing is built ahead of time: each course is rendered on first visit, then cached and refreshed every minute (and at once when staff publish or edit). */
 export function generateStaticParams() { return []; }
 
-const get = (slug: string) => cachedProgramme(slug);
+/** Slugs are lowercase letters, digits and hyphens. Anything else (broken encodings, NUL bytes) is simply not found, never a database error. */
+const get = (slug: string) => (/^[a-z0-9-]{1,120}$/.test(slug) ? cachedProgramme(slug) : Promise.resolve(null));
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = await get((await params).slug);

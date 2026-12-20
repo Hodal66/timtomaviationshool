@@ -21,6 +21,6 @@ export function ThemeMenu() {
 export function LangMenu({ light }: { light?: boolean }) {
   const lang = useLang(); const t = useT(); const [open, setOpen] = useState(false); const ref = useOutside(() => setOpen(false));
   const pick = (c: string) => { document.cookie = `tas_lang=${c}; path=/; max-age=31536000; samesite=lax`; location.reload(); };
-  return (<div className="menu" ref={ref}><button className={"ico" + (light ? " lt" : "")} style={{ width: "auto", padding: "0 10px", gap: 6, display: "flex", alignItems: "center" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("Language")} onClick={() => setOpen(!open)}><Icon n="globe" size={18} /><b style={{ fontSize: 12 }}>{lang.toUpperCase()}</b></button>
+  return (<div className="menu" ref={ref}><button className={"ico" + (light ? " lt" : "")} style={{ width: "auto", padding: "0 10px", gap: 6, display: "flex", alignItems: "center" }} aria-haspopup="menu" aria-expanded={open} aria-label={`${t("Language")} ${lang.toUpperCase()}`} onClick={() => setOpen(!open)}><Icon n="globe" size={18} /><b style={{ fontSize: 12 }}>{lang.toUpperCase()}</b></button>
     {open && <div role="menu">{LANGS.map((l) => <button key={l.code} role="menuitemradio" lang={l.code} aria-checked={lang === l.code} onClick={() => pick(l.code)}>{l.label}{lang === l.code && "✓"}</button>)}</div>}</div>);
 }
