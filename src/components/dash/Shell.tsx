@@ -58,7 +58,7 @@ export function Shell({ brand, nav, user, logout, children }: { brand: string; n
     <div className="ds-back" onClick={() => setOpen(false)} />
     <div className="ds-main">
       <header className="ds-top"><button className="ico ds-burger" aria-label={t("Open menu")} aria-expanded={open} onClick={() => setOpen(!open)}><Icon n={open ? "x" : "menu"} /></button>
-        <div className="grow">{cur?.label ?? brand}</div><button className="s cmd-open" onClick={() => setCmd(true)} aria-label={t("Jump to a screen")}><Icon n="search" size={16} /><span className="hide-m">{t("Jump to a screen")}</span><kbd className="hide-m">Ctrl K</kbd></button><button className="s hide-m" aria-pressed={live} title={t("Refresh automatically every 30 seconds")} onClick={() => setLive(!live)}>{live ? "● " + t("Live") : "○ " + t("Paused")}{stamp && live ? " · " + stamp : ""}</button><LangMenu /><ThemeMenu />
+        <div className="grow">{cur?.label ?? brand}</div><button className="s cmd-open" onClick={() => setCmd(true)}><Icon n="search" size={16} /><span className="cmd-t">{t("Jump to a screen")}</span><kbd className="hide-m">Ctrl K</kbd></button><button className="s hide-m" aria-pressed={live} title={t("Refresh automatically every 30 seconds")} onClick={() => setLive(!live)}>{live ? "● " + t("Live") : "○ " + t("Paused")}{stamp && live ? " · " + stamp : ""}</button><LangMenu /><ThemeMenu />
         <div className="chip hide-m"><i aria-hidden>{initials}</i><span style={{ lineHeight: 1.2 }}><b style={{ display: "block", fontSize: 13 }}>{user.name}</b><small style={{ color: "var(--muted)" }}>{user.sub}</small></span></div></header>
       <main className="ds-content" id="main">{children}</main>
     </div>

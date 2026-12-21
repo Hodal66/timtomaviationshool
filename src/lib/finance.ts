@@ -3,7 +3,7 @@ import { COPY, notifyApplicant, type Msg } from "./notify";
 import { advanceApplicant } from "./admissions";
 import { money } from "./format";
 import { SITE } from "./site";
-import { withAudit } from "./audit";
+import { withAudit, audit } from "./audit";
 
 export const CHANNELS = ["MTN_MOMO", "AIRTEL_MONEY", "BANK_OF_KIGALI", "IM_BANK", "EQUITY", "CASH"] as const;
 export const CURRENCIES = ["RWF", "USD", "CDF"] as const;
@@ -52,7 +52,7 @@ async function recordPaymentImpl(p: PayInput, existingPaymentId?: string): Promi
   if (!CHANNELS.includes(p.channel as "CASH")) return "Choose the payment channel.";
   const inv = await db.invoice.findUnique({ where: { id: p.invoiceId }, include: { payments: true, applicant: true } });
   if (!inv || inv.status !== "PENDING") return "That invoice is not open.";
-  const dupe = await db.payment.findUnique({ where: { reference } }); if (dupe && dupe.id !== existingPaymentId) return "That transaction reference was already recorded."; // FIN-09
+  const dupe = await db.payment.findUnique({ where: { reference } }); if (dupe && dupe.id !== existingPaymentId) { await audit(p.actor, "payment.duplicate_reference", "Invoice", inv.id, `Reused transaction reference ${reference} on invoice ${inv.reference} (first used on ${dupe.invoiceId === inv.id ? "this invoice" : "another invoice"})`); return "That transaction reference was already recorded."; } // FIN-09
   const currency = CURRENCIES.includes(p.currency as Cur) ? (p.currency as Cur) : "RWF"; const due = outstandingOn(inv);
   const amount = p.amountMinor && p.amountMinor > 0 ? Math.round(p.amountMinor) : due; const value = toRwf(amount, currency, await getRates());
   if (value === null) return `Set today's ${currency} exchange rate first.`;
@@ -76,7 +76,7 @@ export async function claimPayment(email: string, invoiceId: string, channel: st
   if (!inv || inv.applicant.email !== email) return "Invoice not found."; if (inv.status !== "PENDING") return "That invoice is not open.";
   const due = outstandingOn(inv); const amount = Math.round(amountMinor) || due; if (amount <= 0 || amount > due) return `Enter an amount up to ${money(due, "RWF")}.`;
   if (inv.payments.filter((p) => p.status === "UNMATCHED").length >= 3) return "You already reported payments for this invoice. Finance is checking them.";
-  if (await db.payment.findUnique({ where: { reference } })) return "That transaction reference was already used.";
+  if (await db.payment.findUnique({ where: { reference } })) { await audit("Applicant", "payment.duplicate_reference", "Invoice", inv.id, `An applicant reported a reused transaction reference ${reference} on invoice ${inv.reference}`); return "That transaction reference was already used."; }
   await db.payment.create({ data: { reference, amountMinor: amount, currency: "RWF", valueRwf: amount, channel: channel as never, status: "UNMATCHED", claimedBy: "APPLICANT", applicantId: inv.applicantId, invoiceId: inv.id } });
   await db.applicationEvent.create({ data: { applicantId: inv.applicantId, type: "PAYMENT", actorName: "Applicant", message: `Reported a payment of ${money(amount, "RWF")} (${reference}). Waiting for Finance to confirm.` } });
   return null;
@@ -111,3 +111,21 @@ export async function sendDueReminders(now = new Date()) {
 export const recordPayment = withAudit(recordPaymentImpl, { action: "payment.record", entity: "Invoice", who: (a) => a[0].actor, id: (a) => a[0].invoiceId, summary: (a) => `Payment ${a[0].reference} recorded (${a[0].channel})`, detail: (a) => ({ reference: a[0].reference, channel: a[0].channel, amountMinor: a[0].amountMinor, currency: a[0].currency }) });
 export const matchStatement = withAudit(matchStatementImpl, { action: "payment.statement", entity: "Statement", who: (a) => a[1], id: () => undefined, summary: (_a, r) => `Statement imported: ${r.matched} matched of ${r.lines} lines` });
 export const setTuitionPlan = withAudit(setTuitionPlanImpl, { action: "payment.plan", entity: "Applicant", who: (a) => a[2], id: (a) => a[0], summary: (a) => `Tuition plan set to ${a[1]} instalment${a[1] === 1 ? "" : "s"}` });
+
+/** FIN-08: open invoices that are past due, grouped by how late they are. Today is passed in so the result can be tested. */
+export const AGEING = [{ key: "0-30", label: "1 to 30 days", from: 1, to: 30 }, { key: "31-60", label: "31 to 60 days", from: 31, to: 60 }, { key: "61-90", label: "61 to 90 days", from: 61, to: 90 }, { key: "90+", label: "Over 90 days", from: 91, to: Infinity }] as const;
+export type AgeingRow = { id: string; reference: string; applicant: string; branch: string; kind: string; dueOn: Date; daysLate: number; outstanding: number; bucket: string };
+export async function debtorAgeing(where: object = {}, now = new Date()): Promise<{ rows: AgeingRow[]; totals: Record<string, { count: number; rwf: number }>; notYetDue: { count: number; rwf: number } }> {
+  const inv = await db.invoice.findMany({ where: { status: "PENDING", ...where }, include: { payments: true, applicant: { include: { branch: true } } } });
+  const rows: AgeingRow[] = []; const notYetDue = { count: 0, rwf: 0 };
+  for (const i of inv) {
+    const due = outstandingOn(i); if (due <= 0) continue; const dueOn = i.dueOn ?? new Date(i.createdAt.getTime() + 7 * 864e5);
+    const daysLate = Math.floor((now.getTime() - dueOn.getTime()) / 864e5);
+    if (daysLate < 1) { notYetDue.count++; notYetDue.rwf += due; continue; }
+    const b = AGEING.find((x) => daysLate >= x.from && daysLate <= x.to)!;
+    rows.push({ id: i.id, reference: i.reference, applicant: i.applicant.fullName, branch: i.applicant.branch.name, kind: i.kind, dueOn, daysLate, outstanding: due, bucket: b.key });
+  }
+  rows.sort((a, b) => b.daysLate - a.daysLate);
+  const totals = Object.fromEntries(AGEING.map((b) => [b.key, { count: rows.filter((r) => r.bucket === b.key).length, rwf: rows.filter((r) => r.bucket === b.key).reduce((n, r) => n + r.outstanding, 0) }]));
+  return { rows, totals, notYetDue };
+}

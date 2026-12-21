@@ -28,6 +28,8 @@ Every status change, document request, invoice, payment, placement change and re
 See `.env.example` for every setting, with what it does. Names only; values live in Vercel (Sensitive) and a password manager.
 Provided by the Neon integration: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`. Set in Vercel: `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `NEXT_PUBLIC_SITE_URL`, `SMTP_PASS`, `STAFF_ALERT_EMAIL`, `CRON_SECRET`.
 
+**AI features (off by default).** Set in Vercel to switch on: `AI_ENABLED=1` and `ANTHROPIC_API_KEY`. Optional: `AI_FEATURES` (comma list of `advisor`, `enquiry_draft`, `exec_summary`; default all three), `AI_MODEL` (default `claude-opus-5-5`), `AI_MONTHLY_TOKEN_CAP` (default 2,000,000 tokens across all features). The public course advisor sends no personal data and is limited per visitor per hour in the database. Staff drafts and summaries are never sent anywhere automatically, and only counts, never text, are logged in the `AiCall` table. Switch a feature off at any time by removing it from `AI_FEATURES` or unsetting `AI_ENABLED`.
+
 ## Environments and builds
 `npm run build` runs `scripts/build.mjs`. What it does depends on where it runs:
 - **Production** (`VERCEL_ENV=production`): migrates the database, loads reference data (branches, catalogue, intakes, first administrator), then builds. It refuses to run if `SEED_DEMO=1`.

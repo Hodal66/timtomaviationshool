@@ -23,7 +23,7 @@ async function appeal(uphold: boolean, fd: FormData) { "use server"; const a = a
 export default async function Assessments({ searchParams }: { searchParams: Promise<{ g?: string; a?: string; e?: string; ok?: string }> }) {
   const me = await getSession(); if (!me || !ROLES.includes(me.role)) redirect("/dashboard"); const { t } = await getT(); const sp = await searchParams; const mod = me.role !== "LECTURER";
   const groups = await db.classGroup.findMany({ where: mod ? {} : { slots: { some: { lecturerId: me.uid } } }, orderBy: { name: "asc" }, include: { programme: true } }); const group = groups.find((x) => x.id === sp.g) ?? groups[0];
-  if (!group) return <div className="panel empty">{t("No class groups yet.")}</div>;
+  if (!group) return <><div className="top"><div><h1>{t("Assessments and results")}</h1></div></div><div className="panel empty">{t("No class groups yet.")}</div></>;
   const sc = schemeOf(group.programme.gradingScheme);
   const [list, students, appeals] = await Promise.all([db.assessment.findMany({ where: { groupId: group.id }, orderBy: [{ heldOn: "asc" }, { createdAt: "asc" }], include: { grades: true, submissions: { select: { id: true, applicantId: true, filename: true } } } }),
     db.applicant.findMany({ where: { classGroupId: group.id, status: "ENROLLED" }, orderBy: { fullName: "asc" }, include: { certificates: { where: { status: "VALID" } } } }), db.appeal.findMany({ where: { status: "PENDING", grade: { assessment: { groupId: group.id } } }, include: { grade: { include: { assessment: true, applicant: true } } } })]);

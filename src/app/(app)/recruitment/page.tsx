@@ -13,12 +13,12 @@ async function save(fd: FormData) {
   "use server";
   const s = await getSession(); if (!s || !MANAGERS.includes(s.role)) throw new Error("Not allowed"); const id = String(fd.get("id") ?? "") || undefined;
   const r = await saveVacancy({ uid: s.uid, name: s.name, role: s.role }, Object.fromEntries(["title", "description", "subjects", "requirements", "branchId", "payModel", "closesOn"].map((k) => [k, String(fd.get(k) ?? "")])), id);
-  revalidateTag("careers"); revalidatePath("/recruitment"); redirect("/recruitment?" + (typeof r === "string" ? "e=" + encodeURIComponent(r) : "ok=1"));
+  revalidateTag("careers", { expire: 0 }); revalidatePath("/recruitment"); redirect("/recruitment?" + (typeof r === "string" ? "e=" + encodeURIComponent(r) : "ok=1"));
 }
 async function status(to: "DRAFT" | "PUBLISHED" | "CLOSED", fd: FormData) {
   "use server";
   const s = await getSession(); if (!s || !MANAGERS.includes(s.role)) throw new Error("Not allowed");
-  const err = await setVacancyStatus({ uid: s.uid, name: s.name, role: s.role }, String(fd.get("id")), to); revalidateTag("careers"); revalidatePath("/recruitment"); redirect("/recruitment?" + (err ? "e=" + encodeURIComponent(err) : "ok=1"));
+  const err = await setVacancyStatus({ uid: s.uid, name: s.name, role: s.role }, String(fd.get("id")), to); revalidateTag("careers", { expire: 0 }); revalidatePath("/recruitment"); redirect("/recruitment?" + (err ? "e=" + encodeURIComponent(err) : "ok=1"));
 }
 const pill = (s: string) => (["PUBLISHED", "HIRED"].includes(s) ? "ok" : ["CLOSED", "REJECTED", "WITHDRAWN"].includes(s) ? "bad" : "warn");
 

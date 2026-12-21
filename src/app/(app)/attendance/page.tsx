@@ -13,7 +13,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const { t } = await getT(); const { slot: slotId, date: dateParam } = await searchParams; const today = kigaliDow();
   const slots = await db.timetableSlot.findMany({ where: s.role === "LECTURER" ? { lecturerId: s.uid } : {}, include: { group: true, lecturer: true }, orderBy: [{ dayOfWeek: "asc" }, { startMin: "asc" }] });
   const slot = slots.find((x) => x.id === slotId) ?? slots.find((x) => x.dayOfWeek === today) ?? slots[0];
-  if (!slot) return <div className="panel empty">{t("No classes in the timetable yet.")}</div>;
+  if (!slot) return <><div className="top"><div><h1>{t("Attendance")}</h1></div></div><div className="panel empty">{t("No classes in the timetable yet.")}</div></>;
   // The session being marked: the chosen date, else today when the class runs today, else the most recent day it ran.
   const todayDate = kigaliDate(); const recent = new Date(+todayDate - ((today - slot.dayOfWeek + 7) % 7) * 864e5);
   const picked = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? new Date(dateParam + "T00:00:00Z") : null;

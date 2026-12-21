@@ -5,7 +5,8 @@ import { getSession } from "@/lib/session";
 import { audit } from "@/lib/audit";
 import { can } from "@/lib/perm";
 import { label, money } from "@/lib/format";
-import { recordPayment, matchStatement, outstandingOn, CHANNELS, CURRENCIES, getRates } from "@/lib/finance";
+import { recordPayment, matchStatement, outstandingOn, CHANNELS, CURRENCIES, getRates, debtorAgeing, AGEING } from "@/lib/finance";
+import { branchScope, viaApplicant } from "@/lib/scope";
 import { DataTable, type Col, type Row } from "@/components/dash/DataTable";
 import { getT } from "@/lib/i18n/server";
 export const dynamic = "force-dynamic";
@@ -42,11 +43,13 @@ async function setRate(fd: FormData) {
 
 export default async function Payments({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
   const { e, ok } = await searchParams; const me = await getSession(); if (!me || !can.viewApplicants(me.role)) redirect("/dashboard");
-  const [rows, pending, claims, rates, rateRows] = await Promise.all([
+  const bscope = await branchScope(me);
+  const [rows, pending, claims, rates, rateRows, ageing, flags] = await Promise.all([
     db.payment.findMany({ where: { status: { not: "UNMATCHED" } }, include: { applicant: true }, orderBy: { paidAt: "desc" }, take: 300 }),
     db.invoice.findMany({ where: { status: "PENDING" }, include: { applicant: true, payments: true }, orderBy: { createdAt: "asc" } }),
     db.payment.findMany({ where: { status: "UNMATCHED", claimedBy: "APPLICANT" }, include: { applicant: true, invoice: true }, orderBy: { paidAt: "asc" } }),
-    getRates(), db.exchangeRate.findMany(),
+    getRates(), db.exchangeRate.findMany(), debtorAgeing(viaApplicant(bscope)),
+    db.auditLog.findMany({ where: { action: "payment.duplicate_reference" }, orderBy: { at: "desc" }, take: 10 }),
   ]); const isFin = can.finance(me.role);
   const { t } = await getT(); const tone = { RECONCILED: "ok", UNMATCHED: "bad", PART_PAYMENT: "warn" } as const;
   const pcols: Col[] = [{ key: "inv", label: t("Invoice") }, { key: "who", label: t("Applicant") }, { key: "kind", label: t("Type"), filter: true }, { key: "amt", label: t("Amount"), align: "right" }, { key: "left", label: t("Still due"), align: "right" }, { key: "due", label: t("Due date") }, { key: "act", label: t("Verify payment"), sortable: false }];
@@ -64,6 +67,13 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         {claims.map((c) => <tr key={c.id}><td>{c.reference}</td><td>{c.applicant?.fullName}</td><td>{c.invoice?.reference}</td><td>{label(c.channel)}</td><td>{money(c.amountMinor, c.currency)}</td>
           <td>{isFin ? <form style={{ display: "flex", gap: 4 }}><input type="hidden" name="id" value={c.id} /><button className="s" formAction={confirmClaim}>{t("Confirm")}</button><button className="s danger" formAction={rejectClaim}>{t("Not found")}</button></form> : t("Finance only")}</td></tr>)}</tbody></table></div></div>}
     <div className="panel" style={{ marginBottom: 16 }}><h2>{t("Invoices awaiting payment")}</h2><DataTable id="invoices" cols={pcols} rows={prow} exportName="unpaid-invoices" empty={t("No unpaid invoices.")} /></div>
+    <div className="panel" style={{ marginBottom: 16 }}><h2>{t("Debtor ageing")}</h2>
+      <div className="kpis" style={{ marginBottom: 12 }}>{AGEING.map((b) => <div key={b.key} className="kpi"><span>{t(b.label)}</span><b>{ageing.totals[b.key].count}</b><small style={{ color: "var(--muted)" }}>RWF {ageing.totals[b.key].rwf.toLocaleString("en-US")}</small></div>)}
+        <div className="kpi"><span>{t("Not yet due")}</span><b>{ageing.notYetDue.count}</b><small style={{ color: "var(--muted)" }}>RWF {ageing.notYetDue.rwf.toLocaleString("en-US")}</small></div></div>
+      <DataTable id="ageing" cols={[{ key: "inv", label: t("Invoice") }, { key: "who", label: t("Student") }, { key: "branch", label: t("Branch"), filter: true }, { key: "due", label: t("Due on") }, { key: "late", label: t("Days late") }, { key: "amt", label: t("Outstanding (RWF)") }] as Col[]}
+        rows={ageing.rows.map((r): Row => ({ id: r.id, v: { inv: r.reference, who: r.applicant, branch: r.branch, due: r.dueOn.toISOString().slice(0, 10), late: r.daysLate, amt: r.outstanding } }))} exportName="debtor-ageing" empty={t("No overdue invoices.")} /></div>
+    {isFin && flags.length > 0 && <div className="panel" style={{ marginBottom: 16 }}><h2>{t("Reused payment references")} <span className="pill warn">{flags.length}</span></h2><p style={{ margin: "0 0 8px", color: "var(--muted)" }}>{t("Someone tried to record a transaction reference that was already used. Check these for fraud or a data entry mistake.")}</p>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>{flags.map((f) => <li key={f.id}>{f.at.toISOString().slice(0, 16).replace("T", " ")}: {f.summary}</li>)}</ul></div>}
     {isFin && <div className="grid2" style={{ marginBottom: 16 }}>
       <form action={importStatement} className="panel" style={{ display: "grid", gap: 8 }}><h2 style={{ marginBottom: 0 }}>{t("Match a bank or mobile-money statement")}</h2><p style={{ margin: 0, color: "var(--muted)" }}>{t("Paste statement lines as: transaction reference, amount. Reported payments with the same reference and amount are confirmed automatically.")}</p>
         <textarea name="lines" rows={4} aria-label={t("Statement lines")} placeholder={"MP241113.1234.A56789, 25000"} required /><button type="submit" style={{ justifySelf: "start" }}>{t("Match statement")}</button></form>
