@@ -152,6 +152,7 @@ model Intake {
 }
 
 model Applicant {
+  awards            Award[]
   schoolEmail       String?
   grades            Grade[]
   submissions       Submission[]
@@ -964,4 +965,27 @@ model AiCall {
 
   @@index([feature, createdAt])
   @@index([actor, createdAt])
+}
+
+model Award {
+  id           String    @id @default(cuid())
+  applicantId  String
+  applicant    Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  type         String
+  mode         String
+  value        Int
+  sponsor      String?
+  reason       String
+  status       String    @default("REQUESTED")
+  requestedById String?
+  requestedBy  String
+  decidedById  String?
+  decidedBy    String?
+  decidedAt    DateTime?
+  decisionNote String?
+  appliedRwf   Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([applicantId])
 }

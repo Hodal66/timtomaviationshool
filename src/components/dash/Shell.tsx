@@ -10,7 +10,7 @@ const GROUPS: [string, string[]][] = [
   ["Overview", ["/dashboard", "/executive", "/me"]],
   ["People and admissions", ["/admissions", "/enquiries", "/requests", "/messages", "/support", "/recruitment", "/claims"]],
   ["Teaching and learning", ["/admin/courses", "/timetable", "/attendance", "/assessments", "/exams", "/certificates", "/online", "/resources", "/teach", "/lecturers"]],
-  ["Finance and content", ["/payments", "/media"]],
+  ["Finance and content", ["/payments", "/scholarships", "/media"]],
   ["Administration", ["/admin/users", "/templates", "/admin/import", "/admin/cleanup", "/monitoring", "/audit", "/permissions", "/account"]],
 ];
 function group(nav: NavItem[]) {

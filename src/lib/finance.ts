@@ -35,6 +35,7 @@ async function setTuitionPlanImpl(applicantId: string, n: number, actor: string)
   if (!fee) return "This programme has no tuition fee set.";
   if (!["ADMITTED", "ENROLLED"].includes(a.status)) return "Tuition is invoiced once the applicant is admitted.";
   if (!PLAN_CHOICES.includes(n as 1)) return "Choose 1, 2 or 3 installments.";
+  if (await db.award.findFirst({ where: { applicantId, status: "APPROVED" } })) return "A scholarship or discount is already applied to this tuition, so the plan can no longer be changed here. Ask Finance.";
   if (a.invoices.some((i) => i.payments.length > 0)) return "A payment is already recorded against the tuition, so the plan can no longer be changed here. Ask Finance.";
   const start = a.intake.startsOn > new Date() ? a.intake.startsOn : new Date(Date.now() + 7 * 864e5); const parts = splitTuition(fee, n, start);
   await db.$transaction([
